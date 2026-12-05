@@ -1,4 +1,4 @@
-import { Article, Category, SiteSettings, Tag, User } from '../models/index.js';
+import { Article, Category, Monetization, SiteSettings, Tag, User } from '../models/index.js';
 
 // Server-side SEO: sitemap, robots.txt, RSS, and per-page <head> tags with
 // JSON-LD for the production build (so crawlers and social networks that do
@@ -89,10 +89,12 @@ function personLd(u, base) {
 
 const GA_ID = /^G-[A-Z0-9]{4,20}$/;
 const GTM_ID = /^GTM-[A-Z0-9]{4,12}$/;
-function googleTags(a = {}) {
+const ADS_CLIENT = /^ca-pub-\d{10,20}$/;
+function googleTags(a = {}, adsense = {}) {
   const ga = GA_ID.test(a.gaMeasurementId || '') ? a.gaMeasurementId : '';
   const gtm = GTM_ID.test(a.gtmContainerId || '') ? a.gtmContainerId : '';
-  return ga || gtm ? { ga, gtm, ask: a.consentBanner !== false } : null;
+  const ads = adsense.enabled && ADS_CLIENT.test(adsense.client || '') ? adsense.client : '';
+  return ga || gtm || ads ? { ga, gtm, ads, ask: a.consentBanner !== false } : null;
 }
 
 export async function renderHead(pathname, base) {
@@ -121,7 +123,7 @@ export async function renderHead(pathname, base) {
     bingVerification: settings.analytics?.bingVerification || '',
     // Google tags, in the page itself so Google's setup checks find them.
     // Consent Mode keeps them cookie-free until the visitor accepts.
-    tags: /^\/admin(\/|$)/.test(pathname) ? null : googleTags(settings.analytics),
+    tags: /^\/admin(\/|$)/.test(pathname) ? null : googleTags(settings.analytics, (await Monetization.getSingleton()).adsense),
   };
   const path = pathname.replace(/\/+$/, '') || '/';
   let m;
@@ -255,9 +257,12 @@ export function headToHtml(h, siteName) {
     h.image && `<meta name="twitter:image" content="${esc(h.image)}" />`,
     ...h.ld.map((obj) => `<script type="application/ld+json" id="page-jsonld">${jsonLd(obj)}</script>`),
     // Consent defaults first (/ga-init.js), then Google's own scripts.
-    h.tags && `<script src="/ga-init.js" data-ga="${esc(h.tags.ga)}" data-gtm="${esc(h.tags.gtm)}" data-ask="${h.tags.ask ? '1' : '0'}"></script>`,
+    h.tags && `<script src="/ga-init.js" data-ga="${esc(h.tags.ga)}" data-gtm="${esc(h.tags.gtm)}" data-ads="${h.tags.ads ? '1' : '0'}" data-ask="${h.tags.ask ? '1' : '0'}"></script>`,
     h.tags?.ga && `<script async src="https://www.googletagmanager.com/gtag/js?id=${esc(h.tags.ga)}"></script>`,
     h.tags?.gtm && `<script async src="https://www.googletagmanager.com/gtm.js?id=${esc(h.tags.gtm)}"></script>`,
+    // Google AdSense: site verification and the ad code (Auto ads and ad units).
+    h.tags?.ads && `<meta name="google-adsense-account" content="${esc(h.tags.ads)}">`,
+    h.tags?.ads && `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${esc(h.tags.ads)}" crossorigin="anonymous"></script>`,
   ];
   return tags.filter(Boolean).join('\n    ');
 }

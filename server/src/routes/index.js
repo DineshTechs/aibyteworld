@@ -9,6 +9,7 @@ import * as articles from '../controllers/articleController.js';
 import * as auth from '../controllers/authController.js';
 import * as media from '../controllers/mediaController.js';
 import * as pub from '../controllers/publicController.js';
+import * as money from '../controllers/monetizationController.js';
 import { categories, categorySchema, tags, tagSchema } from '../controllers/taxonomyController.js';
 import { dbState } from '../config/db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
@@ -40,6 +41,7 @@ router.post('/public/newsletter', publicWriteLimiter, validateBody(newsletter.ne
 router.post('/public/newsletter/confirm', publicWriteLimiter, newsletter.publicConfirm);
 router.post('/public/newsletter/unsubscribe', trackLimiter, newsletter.publicUnsubscribe);
 router.post('/public/track', trackLimiter, validateBody(pub.trackSchema), pub.track);
+router.post('/public/affiliate/:id/click', trackLimiter, pub.affiliateClick);
 
 // ---------- Authentication ----------
 router.post('/auth/login', loginLimiter, validateBody(auth.loginSchema), auth.login);
@@ -80,6 +82,12 @@ a.delete('/tags/:id', staff, id, tags.remove);
 a.get('/media', media.listMedia);
 a.post('/media/optimize', adminOnly, growth.optimizePhotos);
 a.post('/media/spin', staff, uploadLimiter, validateBody(media.spinSchema), media.spinCover);
+// Ads & affiliates (Amazon Associates, Google AdSense).
+a.get('/monetization', adminOnly, money.getMonetization);
+a.put('/monetization', adminOnly, validateBody(money.monetizationSchema), money.updateMonetization);
+a.post('/affiliate-products', adminOnly, validateBody(money.productSchema), money.createProduct);
+a.put('/affiliate-products/:id', adminOnly, id, validateBody(money.productSchema), money.updateProduct);
+a.delete('/affiliate-products/:id', adminOnly, id, money.deleteProduct);
 a.post('/media', uploadLimiter, uploadImage, media.uploadMedia);
 a.put('/media/:id', id, validateBody(media.mediaUpdateSchema), media.updateMedia);
 a.delete('/media/:id', id, media.deleteMedia);

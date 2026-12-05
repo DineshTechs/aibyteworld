@@ -25,6 +25,7 @@ const NAV: NavItem[] = [
   { to: '/admin/refresh', label: 'Refresh Old Posts', roles: ['admin', 'editor'] },
   { to: '/admin/growth', label: 'Growth & Sharing', roles: ['admin'] },
   { to: '/admin/newsletter', label: 'Newsletter', roles: ['admin'] },
+  { to: '/admin/monetization', label: 'Ads & Affiliates', roles: ['admin'] },
   { to: '/admin/ai/autopilot', label: 'Autopilot', roles: ['admin'] },
   { to: '/admin/ai/providers', label: 'AI Providers', roles: ['admin'] },
   { to: '/admin/telegram', label: 'Telegram', roles: ['admin'] },

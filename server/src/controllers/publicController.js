@@ -1,8 +1,9 @@
 import mongoose from 'mongoose';
 import { z } from 'zod';
-import { Article, Category, SiteSettings, Tag, User } from '../models/index.js';
+import { AffiliateProduct, Article, Category, SiteSettings, Tag, User } from '../models/index.js';
 import { recordEvent, topArticleIds } from '../services/analyticsService.js';
 import { asyncHandler, notFound, paged, parsePaging } from '../utils/http.js';
+import { monetizeArticle, publicMonetization } from '../services/monetization.js';
 
 const CARD_FIELDS = 'title slug excerpt featuredImage author categories tags publishedAt readingTime views reads featured language refreshedAt';
 const POPULATE = [
@@ -83,6 +84,7 @@ export const settings = asyncHandler(async (_req, res) => {
         consentBanner: s.analytics?.consentBanner !== false,
       },
       languages, // other languages that have published posts
+      monetization: await publicMonetization(),
     },
   });
 });
@@ -172,7 +174,16 @@ export const getArticle = asyncHandler(async (req, res) => {
     // The same post in other languages (published only).
     Article.find({ ...visible(), $or: [{ _id: originalId }, { translationOf: originalId }], _id: { $ne: article._id } }).select('title slug language').lean(),
   ]);
-  res.json({ article, related, popular, previous, next, translations: translations.map((t) => ({ ...t, language: t.language || 'en' })) });
+  // Amazon links tagged, product boxes and the affiliate disclosure (when Amazon is on).
+  const money = await monetizeArticle(article);
+  article.content = money.content;
+  res.json({ article, affiliate: money.affiliate, related, popular, previous, next, translations: translations.map((t) => ({ ...t, language: t.language || 'en' })) });
+});
+
+// A reader clicked a product box (counted for the admin; the link goes straight to Amazon).
+export const affiliateClick = asyncHandler(async (req, res) => {
+  if (mongoose.isValidObjectId(req.params.id)) await AffiliateProduct.updateOne({ _id: req.params.id, active: true }, { $inc: { clicks: 1 }, $set: { lastClickAt: new Date() } });
+  res.status(204).end();
 });
 
 export const listCategories = asyncHandler(async (_req, res) => {

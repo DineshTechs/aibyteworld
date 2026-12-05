@@ -1,6 +1,8 @@
 import DOMPurify from 'dompurify';
 import { AuthorLinks } from '../../components/AuthorLinks';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
+import { AdUnit, AffiliateBoxes, AffiliateDisclosure } from '../../components/Monetization';
 import { Link, useParams } from 'react-router-dom';
 import { ArticleCard, ArticleMeta, ArticleRow, srcSetOf } from '../../components/ArticleCard';
 import { Seo } from '../../components/Seo';
@@ -9,7 +11,7 @@ import { useSettings } from '../../context/SettingsContext';
 import { useFetch } from '../../hooks/useFetch';
 import { api } from '../../services/api';
 import { trackArticle } from '../../services/analytics';
-import type { Article, ArticleCardData } from '../../types';
+import type { Article, ArticleAffiliate, ArticleCardData } from '../../types';
 import NotFoundPage from './NotFoundPage';
 
 interface ArticleResponse {
@@ -19,6 +21,20 @@ interface ArticleResponse {
   previous: { title: string; slug: string } | null;
   next: { title: string; slug: string } | null;
   translations?: { _id: string; title: string; slug: string; language: string }[];
+  affiliate?: ArticleAffiliate | null; // Amazon product boxes and disclosure
+}
+
+// A placeholder after the Nth paragraph of the article for an in-article ad.
+function withAdPlaceholder(html: string, after: number): string {
+  const doc = new DOMParser().parseFromString(`<div id="root">${html}</div>`, 'text/html');
+  const root = doc.getElementById('root');
+  const paragraphs = root ? Array.from(root.children).filter((el) => el.tagName === 'P') : [];
+  // Only in longer posts, and never right before the end.
+  if (!root || paragraphs.length < after + 2) return html;
+  const host = doc.createElement('div');
+  host.setAttribute('data-ad-host', 'in-article');
+  paragraphs[after - 1].after(host);
+  return root.innerHTML;
 }
 
 const READ_IN: Record<string, string> = { en: 'Read in English', hi: 'हिन्दी में पढ़ें' };
@@ -137,6 +153,13 @@ export default function ArticlePage() {
   const { data, error, status, loading, reload } = useFetch(() => api.get<ArticleResponse>(`/public/articles/${slug}`), [slug]);
   const prepared = useMemo(() => prepareContent(data?.article.content || ''), [data?.article.content]);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const adsense = settings.monetization?.adsense;
+  const inArticle = adsense?.enabled && adsense.client && adsense.inArticleSlot ? adsense : null;
+  const bodyHtml = useMemo(() => (inArticle ? withAdPlaceholder(prepared.html, inArticle.inArticleAfter || 3) : prepared.html), [prepared.html, inArticle]);
+  const [adHost, setAdHost] = useState<Element | null>(null);
+  useEffect(() => {
+    setAdHost(inArticle ? bodyRef.current?.querySelector('[data-ad-host="in-article"]') || null : null);
+  }, [bodyHtml, inArticle]);
   const articleId = data?.article._id;
   const readingTime = data?.article.readingTime || 1;
   const trackingOn = settings.analytics?.enabled !== false;
@@ -285,7 +308,11 @@ export default function ArticlePage() {
 
         <div className="mx-auto mt-10 grid max-w-5xl gap-10 lg:grid-cols-[1fr_16rem]">
           <div className="min-w-0">
-            <div ref={bodyRef} className={PROSE} dangerouslySetInnerHTML={{ __html: prepared.html }} />
+            {data.affiliate && <AffiliateDisclosure text={data.affiliate.disclosure} />}
+            <div ref={bodyRef} className={PROSE} dangerouslySetInnerHTML={{ __html: bodyHtml }} />
+            {adHost && inArticle && createPortal(<AdUnit client={inArticle.client!} slot={inArticle.inArticleSlot!} />, adHost)}
+            {data.affiliate && <AffiliateBoxes affiliate={data.affiliate} />}
+            {adsense?.enabled && adsense.client && adsense.endSlot && <AdUnit client={adsense.client} slot={adsense.endSlot} />}
 
             {article.tags.length > 0 && (
               <div className="mt-10 flex flex-wrap gap-2">

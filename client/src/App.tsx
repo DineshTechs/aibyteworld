@@ -34,6 +34,7 @@ const TelegramPage = lazy(() => import('./pages/admin/TelegramPage'));
 const UsersPage = lazy(() => import('./pages/admin/UsersPage'));
 const GrowthPage = lazy(() => import('./pages/admin/GrowthPage'));
 const NewsletterAdminPage = lazy(() => import('./pages/admin/NewsletterAdminPage'));
+const MonetizationPage = lazy(() => import('./pages/admin/MonetizationPage'));
 const RefreshPage = lazy(() => import('./pages/admin/RefreshPage'));
 
 export default function App() {
@@ -80,6 +81,7 @@ export default function App() {
             <Route path="telegram" element={<TelegramPage />} />
             <Route path="growth" element={<GrowthPage />} />
             <Route path="newsletter" element={<NewsletterAdminPage />} />
+            <Route path="monetization" element={<MonetizationPage />} />
             <Route path="users" element={<UsersPage />} />
             <Route path="activity" element={<ActivityPage />} />
           </Route>

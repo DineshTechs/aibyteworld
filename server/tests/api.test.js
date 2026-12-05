@@ -504,6 +504,60 @@ test('categories: default topics are added once and posts are filed by topic', a
   await Article.deleteOne({ _id: post._id });
 });
 
+test('ads & affiliates: Amazon links get the tag, product boxes match posts, AdSense code and ads.txt', async () => {
+  const amazon = { enabled: true, tag: 'dineshgola025-21', domain: 'amazon.in', autoTag: true, productBoxes: true, boxHeading: 'Recommended on Amazon', disclosure: 'As an Amazon Associate, we earn from qualifying purchases.' };
+  const adsense = { enabled: false, client: '', inArticleSlot: '', inArticleAfter: 3, endSlot: '' };
+  await request(app).put('/api/admin/monetization').set(as('editor')).send({ amazon }).expect(403);
+  await request(app).put('/api/admin/monetization').set(as('admin')).send({ amazon: { ...amazon, tag: 'not a tag' } }).expect(400);
+  await request(app).put('/api/admin/monetization').set(as('admin')).send({ amazon: { ...amazon, tag: '' } }).expect(400);
+  await request(app).put('/api/admin/monetization').set(as('admin')).send({ amazon, adsense: { ...adsense, enabled: true, client: 'pub-12' } }).expect(400);
+  const saved = await request(app).put('/api/admin/monetization').set(as('admin')).send({ amazon, adsense: { ...adsense, enabled: true, client: 'pub-1234567890123456', inArticleSlot: '1234567890' } }).expect(200);
+  assert.equal(saved.body.settings.adsense.client, 'ca-pub-1234567890123456', '"pub-…" is accepted');
+
+  const { Category } = await import('../src/models/index.js');
+  const cat = await Category.create({ name: 'Crypto wallets', slug: 'crypto-wallets-test' });
+  await request(app).post('/api/admin/affiliate-products').set(as('admin')).send({ title: 'Not Amazon', url: 'https://example.com/x' }).expect(400);
+  const prod = (await request(app).post('/api/admin/affiliate-products').set(as('admin')).send({ title: 'Ledger Nano X', url: 'https://www.amazon.in/dp/B07XYZ?tag=someone-21', description: 'A hardware wallet.', categories: [String(cat._id)], keywords: ['Hardware Wallet'] }).expect(201)).body.item;
+  assert.deepEqual(prod.keywords, ['hardware wallet']);
+  await request(app).post('/api/admin/affiliate-products').set(as('admin')).send({ title: 'Unrelated mixer', url: 'https://amzn.to/abc123', keywords: ['kitchen'] }).expect(201);
+
+  await Article.create({
+    title: 'Best hardware wallet for beginners',
+    slug: 'best-hardware-wallet-test',
+    author: ids.admin,
+    status: 'published',
+    publishedAt: new Date(Date.now() - 60000),
+    categories: [cat._id],
+    content: '<p>One.</p><p>Buy it <a href="https://www.amazon.in/dp/B07XYZ/?tag=other-21&amp;th=1">on Amazon</a> or see <a href="https://example.org/">the maker</a>.</p>',
+  });
+  const page = await request(app).get('/api/public/articles/best-hardware-wallet-test').expect(200);
+  assert.match(page.body.article.content, /<a href="https:\/\/www\.amazon\.in\/dp\/B07XYZ\/\?tag=dineshgola025-21&amp;th=1" target="_blank" rel="sponsored nofollow noopener noreferrer">on Amazon<\/a>/);
+  assert.match(page.body.article.content, /<a href="https:\/\/example\.org\/">the maker<\/a>/, 'other links untouched');
+  assert.equal(page.body.affiliate.disclosure, amazon.disclosure);
+  assert.deepEqual(page.body.affiliate.products.map((p) => [p.title, p.url]), [['Ledger Nano X', 'https://www.amazon.in/dp/B07XYZ?tag=dineshgola025-21']]);
+
+  await request(app).post(`/api/public/affiliate/${prod._id}/click`).expect(204);
+  const after = await request(app).get('/api/admin/monetization').set(as('admin')).expect(200);
+  assert.equal(after.body.products.find((p) => p._id === prod._id).clicks, 1);
+
+  const pub = (await request(app).get('/api/public/settings').expect(200)).body.settings.monetization;
+  assert.deepEqual(pub.amazon, { enabled: true, disclosure: amazon.disclosure, boxHeading: 'Recommended on Amazon' });
+  assert.equal(pub.adsense.client, 'ca-pub-1234567890123456');
+  assert.equal((await request(app).get('/ads.txt').expect(200)).text, 'google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0\n');
+  const seo = await import('../src/services/seoService.js');
+  const head = seo.headToHtml(await seo.renderHead('/', 'https://www.example.org'), 'Test');
+  assert.match(head, /<meta name="google-adsense-account" content="ca-pub-1234567890123456">/);
+  assert.match(head, /data-ads="1"/);
+  assert.match(head, /adsbygoogle\.js\?client=ca-pub-1234567890123456" crossorigin="anonymous"/);
+
+  // Off again: nothing on pages, no ads.txt, links left alone.
+  await request(app).put('/api/admin/monetization').set(as('admin')).send({ amazon: { ...amazon, enabled: false }, adsense }).expect(200);
+  await request(app).get('/ads.txt').expect(404);
+  const plain = await request(app).get('/api/public/articles/best-hardware-wallet-test').expect(200);
+  assert.equal(plain.body.affiliate, null);
+  assert.match(plain.body.article.content, /tag=other-21/);
+});
+
 test('unknown routes return JSON 404', async () => {
   const res = await request(app).get('/api/nope').expect(404);
   assert.ok(res.body.error);

@@ -145,6 +145,7 @@ export interface SiteSettings {
   allowIndexing: boolean;
   analytics: AnalyticsSettings;
   languages?: string[]; // other languages with published posts, e.g. ["hi"]
+  monetization?: PublicMonetization;
 }
 
 export interface AnalyticsSettings {
@@ -413,4 +414,42 @@ export interface ResearchJob {
   createdAt: string;
   startedAt?: string;
   finishedAt?: string;
+}
+
+// ---------- Ads & affiliates ----------
+export interface PublicMonetization {
+  amazon: { enabled: boolean; disclosure?: string; boxHeading?: string };
+  adsense: { enabled: boolean; client?: string; inArticleSlot?: string; inArticleAfter?: number; endSlot?: string };
+}
+
+export interface AffiliateBox {
+  _id: string;
+  title: string;
+  description: string;
+  imageUrl: string;
+  url: string;
+}
+
+export interface ArticleAffiliate {
+  disclosure: string;
+  heading: string;
+  products: AffiliateBox[];
+}
+
+export interface AffiliateProduct {
+  _id: string;
+  title: string;
+  url: string;
+  description: string;
+  imageUrl: string;
+  categories: { _id: string; name: string }[];
+  keywords: string[];
+  active: boolean;
+  clicks: number;
+  lastClickAt?: string;
+}
+
+export interface MonetizationSettings {
+  amazon: { enabled: boolean; tag: string; domain: string; autoTag: boolean; productBoxes: boolean; boxHeading: string; disclosure: string };
+  adsense: { enabled: boolean; client: string; inArticleSlot: string; inArticleAfter: number; endSlot: string };
 }

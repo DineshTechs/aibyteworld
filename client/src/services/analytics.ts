@@ -112,7 +112,8 @@ declare global {
   interface Window {
     dataLayer?: unknown[];
     gtag?: (...args: unknown[]) => void;
-    __siteTags?: { ga: string; gtm: string; staff: boolean };
+    __siteTags?: { ga: string; gtm: string; ads?: boolean; staff: boolean };
+    adsbygoogle?: unknown[] & { requestNonPersonalizedAds?: number };
   }
 }
 let gaLoadedId = '';
@@ -172,14 +173,17 @@ export function gtmPageView(path: string) {
 // The visitor accepted: analytics cookies are allowed from now on.
 export function grantGoogleConsent() {
   if (!window.gtag || skip()) return;
-  window.gtag('consent', 'update', { analytics_storage: 'granted' });
+  const ads = window.__siteTags?.ads;
+  window.gtag('consent', 'update', { analytics_storage: 'granted', ...(ads ? { ad_storage: 'granted', ad_user_data: 'granted', ad_personalization: 'granted' } : {}) });
+  if (ads && window.adsbygoogle) window.adsbygoogle.requestNonPersonalizedAds = 0;
   window.dataLayer?.push({ event: 'consent_granted' });
 }
 
 // Withdrawing consent: back to cookie-free and remove Google Analytics cookies.
 export function stopGoogleAnalytics() {
   if (gtmLoadedId && window.dataLayer) window.dataLayer.push({ event: 'consent_withdrawn' });
-  if (window.gtag) window.gtag('consent', 'update', { analytics_storage: 'denied' });
+  if (window.gtag) window.gtag('consent', 'update', { analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
+  if (window.adsbygoogle) window.adsbygoogle.requestNonPersonalizedAds = 1;
   for (const c of document.cookie.split(';')) {
     const name = c.split('=')[0].trim();
     if (name === '_ga' || name.startsWith('_ga_')) {

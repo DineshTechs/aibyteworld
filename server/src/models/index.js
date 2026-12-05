@@ -13,3 +13,5 @@ export * from './Analytics.js';
 export * from './TelegramBot.js';
 export * from './Growth.js';
 export * from './Translation.js';
+export * from './Monetization.js';
+export * from './AffiliateProduct.js';

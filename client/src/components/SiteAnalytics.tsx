@@ -16,6 +16,7 @@ export function SiteAnalytics() {
   const askFirst = settings.analytics?.consentBanner !== false;
   const granted = !askFirst || consent === 'granted';
   const active = Boolean(id || gtm);
+  const ads = Boolean(settings.monetization?.adsense?.enabled);
 
   useEffect(() => {
     const onChange = () => setLocal(getConsent());
@@ -32,8 +33,8 @@ export function SiteAnalytics() {
 
   // Accepting (now or earlier in this visit) allows analytics cookies.
   useEffect(() => {
-    if (active && askFirst && consent === 'granted') grantGoogleConsent();
-  }, [active, askFirst, consent]);
+    if ((active || ads) && askFirst && consent === 'granted') grantGoogleConsent();
+  }, [active, ads, askFirst, consent]);
 
   useEffect(() => {
     if (!active) return undefined;
@@ -45,11 +46,13 @@ export function SiteAnalytics() {
     return () => window.clearTimeout(t);
   }, [active, pathname, search]);
 
-  if (!loaded || !(id || gtm) || !askFirst || consent) return null;
+  if (!loaded || !(id || gtm || ads) || !askFirst || consent) return null;
   return (
     <div role="dialog" aria-live="polite" aria-label="Cookie consent" className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-2xl rounded-xl border border-stone-200 bg-white p-4 shadow-lg dark:border-stone-700 dark:bg-stone-900 sm:inset-x-6">
       <p className="text-sm text-stone-700 dark:text-stone-200">
-        May we use Google Analytics cookies to understand which articles readers find useful? If you decline, no cookies are set and Google only receives anonymous page counts. The site works the same either way.{' '}
+        {ads
+          ? 'May we use cookies for Google Analytics (to see which articles readers find useful) and for personalised Google ads? If you decline, no cookies are set: Google only receives anonymous page counts and you see non-personalised ads. The site works the same either way.'
+          : 'May we use Google Analytics cookies to understand which articles readers find useful? If you decline, no cookies are set and Google only receives anonymous page counts. The site works the same either way.'}{' '}
         <Link to="/privacy" className="font-medium text-brand-700 underline dark:text-brand-300">
           Privacy policy
         </Link>
@@ -76,7 +79,7 @@ export function SiteAnalytics() {
 // Footer link that lets visitors change their answer.
 export function CookieSettingsLink() {
   const { settings } = useSettings();
-  if (!(settings.analytics?.gaMeasurementId || settings.analytics?.gtmContainerId) || settings.analytics?.consentBanner === false) return null;
+  if (!(settings.analytics?.gaMeasurementId || settings.analytics?.gtmContainerId || settings.monetization?.adsense?.enabled) || settings.analytics?.consentBanner === false) return null;
   return (
     <li>
       <button

@@ -6,6 +6,7 @@ import { logger } from '../config/logger.js';
 import { Growth, SiteSettings } from '../models/index.js';
 import { buildRobots, buildRss, buildSitemap, headToHtml, renderHead, siteBase } from '../services/seoService.js';
 import { asyncHandler } from '../utils/http.js';
+import { adsTxt } from '../services/monetization.js';
 
 const router = Router();
 
@@ -14,6 +15,16 @@ router.get(
   asyncHandler(async (req, res) => {
     const settings = await SiteSettings.getSingleton();
     res.type('application/xml').set('Cache-Control', 'public, max-age=900').send(await buildSitemap(siteBase(req, settings)));
+  }),
+);
+
+// ads.txt: tells ad buyers which ad networks may sell ads on this site (AdSense).
+router.get(
+  '/ads.txt',
+  asyncHandler(async (_req, res) => {
+    const txt = await adsTxt();
+    if (!txt) return res.status(404).type('text/plain').send('No ad networks are set up.\n');
+    return res.type('text/plain').set('Cache-Control', 'public, max-age=3600').send(txt);
   }),
 );
 

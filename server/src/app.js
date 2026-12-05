@@ -15,6 +15,8 @@ export function createApp() {
   app.disable('x-powered-by');
   if (env.isProd) app.set('trust proxy', 1);
 
+  // Google AdSense loads its scripts and ad frames from these addresses.
+  const ADSENSE = ['https://pagead2.googlesyndication.com', 'https://*.googlesyndication.com', 'https://*.doubleclick.net', 'https://adservice.google.com', 'https://www.google.com', 'https://*.adtrafficquality.google', 'https://fundingchoicesmessages.google.com'];
   app.use(
     helmet({
       // Uploaded images are displayed by the frontend on another origin in development.
@@ -23,13 +25,13 @@ export function createApp() {
         useDefaults: true,
         directives: {
           // The website only loads its own script files (no inline scripts),
-          // plus Google Analytics / Tag Manager when set up and the visitor agrees.
-          'script-src': ["'self'", 'https://www.googletagmanager.com', 'https://*.googletagmanager.com', 'https://www.google-analytics.com', 'https://tagmanager.google.com'],
+          // plus Google Analytics / Tag Manager and Google AdSense when set up.
+          'script-src': ["'self'", 'https://www.googletagmanager.com', 'https://*.googletagmanager.com', 'https://www.google-analytics.com', 'https://tagmanager.google.com', ...ADSENSE],
           'img-src': ["'self'", 'data:', 'https:'],
           // Google Search Suggestions in the admin research viewer.
-          'frame-src': ["'self'"],
+          'frame-src': ["'self'", ...ADSENSE],
           'style-src': ["'self'", "'unsafe-inline'", 'https:'],
-          'connect-src': ["'self'", 'https://*.google-analytics.com', 'https://*.analytics.google.com', 'https://www.googletagmanager.com', 'https://*.googletagmanager.com'],
+          'connect-src': ["'self'", 'https://*.google-analytics.com', 'https://*.analytics.google.com', 'https://www.googletagmanager.com', 'https://*.googletagmanager.com', ...ADSENSE],
           'upgrade-insecure-requests': null,
         },
       },

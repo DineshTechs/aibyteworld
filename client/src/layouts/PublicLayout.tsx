@@ -141,6 +141,7 @@ export default function PublicLayout() {
         </div>
         <div className="border-t border-stone-200 py-4 text-center text-xs text-stone-500 dark:border-stone-800">
           © {new Date().getFullYear()} {settings.siteName}. All rights reserved.
+          {settings.monetization?.amazon?.enabled && settings.monetization.amazon.disclosure && <p className="mt-1">{settings.monetization.amazon.disclosure}</p>}
         </div>
       </footer>
       <SiteAnalytics />

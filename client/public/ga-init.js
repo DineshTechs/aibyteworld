@@ -6,6 +6,7 @@
   if (!me) return;
   var ga = me.getAttribute('data-ga') || '';
   var gtm = me.getAttribute('data-gtm') || '';
+  var ads = me.getAttribute('data-ads') === '1';
   var ask = me.getAttribute('data-ask') !== '0';
   var consent = null;
   var staff = false;
@@ -23,10 +24,12 @@
     window.dataLayer.push(arguments);
   };
   if (staff && ga) window['ga-disable-' + ga] = true;
+  // Ad cookies only when the site shows ads and the visitor accepted.
+  var adsOk = ads && granted ? 'granted' : 'denied';
   window.gtag('consent', 'default', {
-    ad_storage: 'denied',
-    ad_user_data: 'denied',
-    ad_personalization: 'denied',
+    ad_storage: adsOk,
+    ad_user_data: adsOk,
+    ad_personalization: adsOk,
     analytics_storage: granted ? 'granted' : 'denied',
     wait_for_update: 500,
   });
@@ -34,5 +37,10 @@
   // Page views are sent by the site on every page change (it is a single-page app).
   if (ga) window.gtag('config', ga, { send_page_view: false });
   if (gtm) window.dataLayer.push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' });
-  window.__siteTags = { ga: ga, gtm: gtm, staff: staff };
+  // AdSense: non-personalized ads until the visitor accepts.
+  if (ads) {
+    window.adsbygoogle = window.adsbygoogle || [];
+    if (adsOk !== 'granted') window.adsbygoogle.requestNonPersonalizedAds = 1;
+  }
+  window.__siteTags = { ga: ga, gtm: gtm, ads: ads, staff: staff };
 })();
