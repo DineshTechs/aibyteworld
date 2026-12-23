@@ -25,8 +25,9 @@ export function createApp() {
         useDefaults: true,
         directives: {
           // The website only loads its own script files (no inline scripts),
-          // plus Google Analytics / Tag Manager and Google AdSense when set up.
-          'script-src': ["'self'", 'https://www.googletagmanager.com', 'https://*.googletagmanager.com', 'https://www.google-analytics.com', 'https://tagmanager.google.com', ...ADSENSE],
+          // plus Google Analytics / Tag Manager and Google AdSense when set up,
+          // and Telegram's Mini App script on /tg-app.
+          'script-src': ["'self'", 'https://telegram.org', 'https://www.googletagmanager.com', 'https://*.googletagmanager.com', 'https://www.google-analytics.com', 'https://tagmanager.google.com', ...ADSENSE],
           'img-src': ["'self'", 'data:', 'https:'],
           // Google Search Suggestions in the admin research viewer.
           'frame-src': ["'self'", ...ADSENSE],
@@ -41,7 +42,7 @@ export function createApp() {
     cors({
       origin: (origin, cb) => cb(null, !origin || env.clientOrigins.includes(origin)),
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
-      allowedHeaders: ['Content-Type', 'Authorization'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Telegram-Init-Data'],
     }),
   );
   // One address for search engines: aibyte.world and www.aibyte.world both

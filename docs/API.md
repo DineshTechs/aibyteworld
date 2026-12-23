@@ -175,12 +175,13 @@ Topic analysis → Internet research → Research verification → Article plann
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET | `/admin/telegram` | `{ enabled, hasToken, tokenLast4, botUsername, botLink, chats[], notify{held,review,submitted,published,failed,dailySummary}, summaryTime, timezone, linkCode, lastPollAt, lastError }`. Never the token |
+| GET | `/admin/telegram` | `{ enabled, hasToken, tokenLast4, botUsername, botLink, chats[], notify{held,review,submitted,published,failed,dailySummary}, summaryTime, timezone, linkCode, appUrl, botPhoto{setAt,error}, lastPollAt, lastError }`. Never the token |
 | PUT | `/admin/telegram` | `{ token?, enabled?, notify?, summaryTime? "HH:MM" }`. A token is checked with Telegram (`getMe`), its webhook is removed, and it is stored encrypted |
 | DELETE | `/admin/telegram/token` | Removes the bot and all linked chats |
 | POST | `/admin/telegram/link` | Creates a one-time link code (15 minutes) and a `t.me/<bot>?start=<code>` link |
 | DELETE | `/admin/telegram/chats/:chatId` | Unlinks a chat |
 | POST | `/admin/telegram/test` | Sends a test message to linked chats |
+| POST | `/admin/telegram/refresh` | Sets the bot's menu button (Open app, or the command list) and uploads the site icon as the bot's profile photo. `{ ok, message, ...view }` |
 
 Button presses (`a:<articleId>` publish, `r:<articleId>` back to draft) are accepted only from the
 Telegram account that linked the chat, and only for posts still waiting for approval.
@@ -213,3 +214,19 @@ Refresh buttons: `u:<articleId>` applies a waiting updated version, `d:<articleI
 `GET /admin/autopilot` also returns `slotKinds[]` and `nextKind`.
 
 Public: `GET /<indexnow-key>.txt` returns the IndexNow key while IndexNow is on.
+
+## Telegram Mini App (`/api/tg`)
+
+Every request needs the header `X-Telegram-Init-Data` with `Telegram.WebApp.initData`. The server checks
+its signature with the bot token (HMAC-SHA256, key from `"WebAppData"`), rejects data older than 24 hours,
+and lets in only the Telegram user who linked a chat, whose blog account must be an active admin or editor.
+401: missing, wrong or expired sign-in. 403: bot off, Telegram account not linked, or blog account no longer allowed.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/tg/overview` | `{ site, me, pending, autopilot, providers, stats, running[] }` |
+| GET | `/tg/posts?which=pending\|recent` | Up to 20 posts: `{ id, title, excerpt, status, cover, words, sources, publishedAt, url, adminUrl }` |
+| POST | `/tg/posts/:id/publish` · `/reject` · `/photo` | Same rules as the bot's buttons. `{ message, post }`; 400 when nothing changed |
+| PUT | `/tg/autopilot` | `{ enabled: boolean }` |
+| POST | `/tg/autopilot/run` | Starts an Autopilot post now |
+| POST | `/tg/site` | `{ url, sponsored?, notes? }`: an AI article about a website; the draft comes to Telegram for approval |

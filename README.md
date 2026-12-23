@@ -266,11 +266,30 @@ Only the person who linked the chat can press them, and each action is logged un
 
 Refreshed posts arrive with **Apply update** / **Discard** buttons.
 
-Commands: `/pending`, `/status`, `/stats`, `/run` (start an Autopilot post now), `/autopilot_on`,
+Commands: `/app` (open the Telegram app), `/pending`, `/recent`, `/site`, `/status`, `/stats`, `/run` (start an Autopilot post now), `/autopilot_on`,
 `/autopilot_off`, `/unlink`.
 
 The bot polls Telegram for messages, so it works without a public web address, but only while the
 blog server is running.
+
+### Telegram app (Mini App) and bot photo
+
+When **Site URL** (Settings) is a public `https://` address, the button next to the message box in
+the bot becomes **Open app** (send `/app` for the same button). It opens `/tg-app` inside Telegram:
+posts waiting for approval (Publish, Reject, New photo), recent posts, Autopilot on/off and
+"start a post now", website articles, visitor stats and which AI providers are ready.
+
+Sign-in uses the data Telegram signs for the app (`initData`), checked on the server with the bot
+token. Only the Telegram account that linked a chat gets in, acting as the blog user who linked it,
+and only while that user is an active admin or editor. Sessions older than a day must be reopened.
+Typing `/` in the chat still shows all commands. On a local setup (no https address) the button keeps
+showing the command list. The page is `noindex` and blocked in `robots.txt`.
+
+The bot's profile photo is set to the site icon (`server/assets/bot-photo.jpg`, a JPG copy of
+`client/public/icon-512.png`, since Telegram needs a JPG). It is uploaded when the token is saved and,
+after that, only when the file changes. To upload it again, or to update the app button after changing
+Site URL, click **Update the app button and bot photo** in the admin → Telegram. No new environment
+variables are needed.
 
 ## Roles
 

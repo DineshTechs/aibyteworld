@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
 import { logger } from '../../config/logger.js';
-import { TelegramError, tg, tgEscape as esc } from '../../integrations/telegram.js';
+import { TelegramError, tg, tgEscape as esc, tgUpload } from '../../integrations/telegram.js';
 import { Article, ResearchJob, SiteSettings, TelegramBot, User } from '../../models/index.js';
 import { htmlToText } from '../../utils/content.js';
 import { decryptSecret } from '../../utils/crypto.js';
@@ -22,7 +23,7 @@ import { JobStartError, startAiJob } from '../ai/jobService.js';
 const WITH_TOKEN = '+token.iv +token.tag +token.data';
 const STATUS_WORDS = { draft: 'a draft', pending_approval: 'waiting for approval', published: 'published', scheduled: 'scheduled', archived: 'archived' };
 
-async function load() {
+export async function load() {
   const doc = (await TelegramBot.findOne({ key: 'telegram' }).select(WITH_TOKEN)) || (await TelegramBot.getSingleton());
   let token = '';
   try {
@@ -43,6 +44,13 @@ const timeIn = (date, tz) => (date ? new Date(date).toLocaleString('en-GB', { ti
 async function publicBase() {
   const url = ((await SiteSettings.getSingleton()).siteUrl || '').replace(/\/+$/, '');
   return url && !/\/\/(localhost|127\.|0\.0\.0\.0|\[::1\])/i.test(url) ? url : '';
+}
+
+// The Telegram Mini App's address. Telegram opens only https pages, so a
+// local setup (no public address) has no app and keeps the command menu.
+export async function appUrl() {
+  const base = await publicBase();
+  return /^https:\/\//i.test(base) ? `${base}/tg-app` : '';
 }
 
 async function articleButtons(article) {
@@ -226,7 +234,7 @@ export function notifySystem(key, message, { everyMs = 3600000, icon = '🛠' } 
 export const _resetSystemThrottle = () => lastSystem.clear();
 
 // ---------- Approve / reject ----------
-async function decide(articleId, action, chat) {
+export async function decide(articleId, action, chat) {
   const user = await User.findOne({ _id: chat.user, active: true });
   if (!user || !['admin', 'editor'].includes(user.role)) return { ok: false, text: 'The blog account linked to this chat can no longer approve posts.' };
   if (action === 'u' || action === 'd') {
@@ -262,7 +270,7 @@ async function decide(articleId, action, chat) {
 // ---------- New cover photo ----------
 // Finds a new photo, replaces the post's cover and saves the post. Each press
 // asks a different photo library first, and a photo is never used twice.
-async function newCover(articleId, chat) {
+export async function newCover(articleId, chat) {
   const user = await User.findOne({ _id: chat.user, active: true });
   if (!user || !['admin', 'editor'].includes(user.role)) return { ok: false, text: 'The blog account linked to this chat can no longer change posts.' };
   const spins = await Article.findById(articleId, 'history').lean();
@@ -282,6 +290,7 @@ async function newCover(articleId, chat) {
 // command menu Telegram shows when you type "/" (setMyCommands) all use it.
 export const COMMANDS = [
   { command: 'help', menu: 'All commands and what the buttons do', help: 'This list.' },
+  { command: 'app', menu: 'Open the blog app', help: 'Open the blog app inside Telegram: posts waiting for approval, recent posts, Autopilot, a website article and stats, with buttons. The Menu button next to the message box opens it too.' },
   { command: 'pending', menu: 'Posts waiting for your approval', help: 'Posts waiting for approval (up to 5), each with its photo and ✅ Publish, ↩️ Reject and 🔄 New photo buttons.' },
   { command: 'recent', menu: 'Latest published posts (change their photo)', help: 'Your last 5 published posts, each with Read it, 🔄 New photo and Open in admin.' },
   { command: 'site', menu: 'Write an article about a website', help: 'Write an article about a website. Example: <code>/site example.com</code>. Add <code>sponsored</code> after the address for a paid post, and any notes after that: <code>/site example.com sponsored focus on pricing</code>. Sending just a website address does the same.' },
@@ -300,8 +309,19 @@ const HELP = [
   '<b>Buttons on posts</b>',
   '✅ Publish · ↩️ Reject (back to draft) · 🔄 New photo (finds, replaces and saves a new cover photo) · ✅ Apply update / 🗑 Discard for refreshed posts. Only the person who linked this chat can use them.',
   '',
+  '<b>App</b>: the Menu button next to the message box (or /app) opens the blog app with the same tools on one screen.',
+  '',
   'Which messages you get (started, published, problems, errors, daily summary) is set in the blog admin → Telegram.',
 ].join('\n');
+
+async function cmdApp(msg) {
+  const chatId = String(msg.chat.id);
+  const url = await appUrl();
+  if (!url) return sendToChats('The app needs the site\'s public https address. Set Site URL in the blog admin → Settings.', { only: chatId });
+  // Telegram allows app buttons only in private chats.
+  if (msg.chat.type && msg.chat.type !== 'private') return sendToChats('The app opens in a private chat with this bot.', { only: chatId });
+  return sendToChats('📱 Tap to open the blog app.', { only: chatId, buttons: [[{ text: '📱 Open the app', web_app: { url } }]] });
+}
 
 async function cmdPending(chatId) {
   const items = await Article.find({ status: 'pending_approval' }).sort({ updatedAt: -1 }).limit(6);
@@ -520,6 +540,9 @@ export async function handleUpdate(update) {
     case '/commands':
       await reply(chatId, HELP);
       break;
+    case '/app':
+      await cmdApp(msg);
+      break;
     case '/site':
       await cmdSite(chat, args);
       break;
@@ -600,12 +623,16 @@ export async function createLinkCode(userId) {
   return { code, expiresAt };
 }
 
-/** Polls Telegram for messages and button presses while the bot is enabled. */
-/** Puts the commands in Telegram's "/" menu and shows the Menu button next to the message box. */
+/**
+ * Puts the commands in Telegram's "/" menu. The button next to the message
+ * box opens the Mini App when the site has a public https address, and the
+ * command list otherwise (typing "/" always shows the commands).
+ */
 export async function registerCommands(token) {
   try {
     await tg(token, 'setMyCommands', { commands: COMMANDS.map((c) => ({ command: c.command, description: c.menu })) });
-    await tg(token, 'setChatMenuButton', { menu_button: { type: 'commands' } });
+    const url = await appUrl();
+    await tg(token, 'setChatMenuButton', { menu_button: url ? { type: 'web_app', text: 'Open app', web_app: { url } } : { type: 'commands' } });
     return true;
   } catch (err) {
     logger.warn({ err: err.message }, 'Telegram command menu could not be set');
@@ -613,6 +640,29 @@ export async function registerCommands(token) {
   }
 }
 
+// ---------- Profile photo ----------
+// The bot's profile photo is the site icon (a JPG copy in server/assets, as
+// Telegram asks for). It is uploaded once; again only when the file changes
+// or when asked (force).
+export const BOT_PHOTO = new URL('../../../assets/bot-photo.jpg', import.meta.url);
+
+export async function setBotPhoto(token, { force = false } = {}) {
+  try {
+    const data = await fs.readFile(BOT_PHOTO);
+    const hash = crypto.createHash('sha256').update(data).digest('hex').slice(0, 16);
+    const doc = await TelegramBot.findOne({ key: 'telegram' }).lean();
+    if (!force && doc?.botPhoto?.hash === hash) return { ok: true, changed: false };
+    await tgUpload(token, 'setMyProfilePhoto', { photo: { type: 'static', photo: 'attach://bot_photo' } }, { bot_photo: { data, filename: 'bot-photo.jpg', type: 'image/jpeg' } });
+    await TelegramBot.updateOne({ key: 'telegram' }, { $set: { botPhoto: { hash, setAt: new Date(), error: '' } } });
+    return { ok: true, changed: true };
+  } catch (err) {
+    logger.warn({ err: err.message }, 'Telegram bot photo could not be set');
+    await TelegramBot.updateOne({ key: 'telegram' }, { $set: { 'botPhoto.error': String(err.message || err).slice(0, 300) } }).catch(() => {});
+    return { ok: false, error: err.message };
+  }
+}
+
+/** Polls Telegram for messages and button presses while the bot is enabled. */
 export function startTelegramBot() {
   let stopped = false;
   let menuSet = false;
@@ -629,7 +679,12 @@ export function startTelegramBot() {
         }
         // The command menu, once per start (it may have changed in an update).
         // eslint-disable-next-line no-await-in-loop
-        if (!menuSet) menuSet = await registerCommands(token);
+        if (!menuSet) {
+          // eslint-disable-next-line no-await-in-loop
+          menuSet = await registerCommands(token);
+          // eslint-disable-next-line no-await-in-loop
+          await setBotPhoto(token); // only uploads when the icon changed
+        }
         // eslint-disable-next-line no-await-in-loop
         await maybeSendDailySummary().catch((err) => logger.warn({ err: err.message }, 'Telegram daily summary failed'));
         // eslint-disable-next-line no-await-in-loop

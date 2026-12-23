@@ -35,6 +35,9 @@ const telegramSchema = new mongoose.Schema(
       dailySummary: { type: Boolean, default: true },
     },
     summaryTime: { type: String, default: '21:00', match: /^([01]\d|2[0-3]):[0-5]\d$/ }, // in the Autopilot time zone
+    // The bot's profile photo, set from the site icon (server/assets/bot-photo.jpg).
+    // The hash tells whether the current photo is already uploaded.
+    botPhoto: { hash: { type: String, default: '' }, setAt: Date, error: { type: String, default: '' } },
     lastSummaryDay: { type: String, default: '' },
     updateOffset: { type: Number, default: 0 },
     lastPollAt: Date,

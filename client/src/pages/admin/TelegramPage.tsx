@@ -17,6 +17,8 @@ interface TelegramView {
   linkCode: { code: string; expiresAt: string; link: string } | null;
   lastPollAt: string | null;
   lastError: string;
+  appUrl: string;
+  botPhoto: { setAt: string | null; error: string };
 }
 type NotifyKey = 'started' | 'held' | 'review' | 'submitted' | 'published' | 'failed' | 'problems' | 'system' | 'dailySummary';
 
@@ -123,6 +125,43 @@ export default function TelegramPage() {
         {d.lastError && <p className="text-sm text-red-600">Last problem: {d.lastError}</p>}
         {d.enabled && d.lastPollAt && <p className="text-xs text-stone-500">Listening for messages (last check {formatDateTime(d.lastPollAt)}). The blog server must be running for the bot to answer.</p>}
       </section>
+
+      {d.hasToken && (
+        <section className="card space-y-3 p-5">
+          <h2 className="font-sans text-base font-semibold">Telegram app and bot photo</h2>
+          {d.appUrl ? (
+            <p className="text-sm text-stone-600 dark:text-stone-300">
+              The <strong>Open app</strong> button next to the message box in your bot (and <code>/app</code>) opens the blog app inside Telegram: posts waiting for approval, recent posts, Autopilot, website articles and stats. Only the Telegram account you linked below can use it. Address: <code className="break-all">{d.appUrl}</code>
+            </p>
+          ) : (
+            <p className="text-sm text-amber-700 dark:text-amber-400">The Telegram app needs the site's public https address. Set Site URL in Settings, then click the button below.</p>
+          )}
+          <p className="text-sm text-stone-600 dark:text-stone-300">
+            Bot photo: the site icon.{' '}
+            {d.botPhoto.setAt ? `Set on ${formatDateTime(d.botPhoto.setAt)}.` : 'Not set yet.'}
+            {d.botPhoto.error && <span className="block text-red-600">Last problem: {d.botPhoto.error}</span>}
+          </p>
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={busy === 'refresh'}
+            onClick={async () => {
+              setBusy('refresh');
+              try {
+                const r = await api.post<TelegramView & { ok: boolean; message: string }>('/admin/telegram/refresh');
+                setData(r);
+                toast(r.message, r.ok ? undefined : 'error');
+              } catch (err) {
+                toast(errorMessage(err), 'error');
+              } finally {
+                setBusy('');
+              }
+            }}
+          >
+            {busy === 'refresh' ? 'Updating…' : 'Update the app button and bot photo'}
+          </button>
+        </section>
+      )}
 
       <section className="card space-y-4 p-5">
         <h2 className="font-sans text-base font-semibold">2. Link your Telegram</h2>

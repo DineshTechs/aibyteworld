@@ -256,7 +256,8 @@ function chatReply(name, messages) {
 
 globalThis.fetch = async (url, init = {}) => {
   const u = String(url);
-  const body = init.body ? JSON.parse(init.body) : {};
+  // Telegram file uploads arrive as multipart form data; the rest is JSON.
+  const body = !init.body ? {} : init.body instanceof FormData ? Object.fromEntries([...init.body].map(([k, v]) => [k, typeof v === 'string' ? v : { file: v.name, size: v.size, type: v.type }])) : JSON.parse(init.body);
   const h = init.headers || {};
   if (u.startsWith('https://api.telegram.org/bot')) {
     const [, token, method] = u.match(/bot([^/]+)\/(\w+)$/);
@@ -1595,6 +1596,92 @@ test('Telegram: link a chat, notifications with Publish/Reject buttons, only the
   assert.equal(await bot.maybeSendDailySummary(new Date()), true);
   assert.match(sent(/Daily summary/)[0].text, new RegExp(`Waiting for approval: ${await Article.countDocuments({ status: 'pending_approval' })}`));
   assert.equal(await bot.maybeSendDailySummary(new Date()), false);
+
+  // Telegram Mini App: signed in with Telegram's initData; only the linked account gets in.
+  const { checkInitData, signInitData } = await import('../src/services/telegram/miniApp.js');
+  const nowSec = Math.floor(Date.now() / 1000);
+  const initFor = (id, authDate = nowSec) => signInitData({ auth_date: String(authDate), query_id: 'AAE1', user: { id, first_name: 'Asha' } }, TG_TOKEN);
+  assert.equal(checkInitData(initFor(111), TG_TOKEN).user.id, 111);
+  assert.equal(checkInitData(initFor(111), '123:another-bot-token'), null, 'signed by another bot');
+  assert.equal(checkInitData(initFor(111).replace('Asha', 'Eve'), TG_TOKEN), null, 'changed after signing');
+  assert.equal(checkInitData(initFor(111, nowSec - 2 * 86400), TG_TOKEN), null, 'old sessions expire');
+  const tgApi = (method, path, id = 111) => request(app)[method](`/api/tg${path}`).set('X-Telegram-Init-Data', initFor(id));
+  await request(app).get('/api/tg/overview').expect(401);
+  await request(app).get('/api/tg/overview').set('X-Telegram-Init-Data', initFor(111).replace('Asha', 'Eve')).expect(401);
+  assert.match((await tgApi('get', '/overview', 222).expect(403)).body.error, /not linked/);
+  const ov = await tgApi('get', '/overview').expect(200);
+  assert.equal(ov.body.me.name, 'AI admin');
+  assert.equal(ov.body.pending, await Article.countDocuments({ status: 'pending_approval' }));
+  assert.ok(Array.isArray(ov.body.providers.writer) && 'today' in ov.body.stats);
+  // Publish and reject from the app.
+  const forApp = await request(app).post('/api/admin/articles').set(as('author')).send({ title: 'Post for the Telegram app', content: '<p>Written by an author for the app.</p>', status: 'pending_approval' }).expect(201);
+  const forApp2 = await request(app).post('/api/admin/articles').set(as('author')).send({ title: 'Second post for the Telegram app', content: '<p>Another one.</p>', status: 'pending_approval' }).expect(201);
+  const appId = forApp.body.article._id;
+  const waiting = await tgApi('get', '/posts?which=pending').expect(200);
+  assert.ok(waiting.body.items.some((p) => p.id === appId && p.title === 'Post for the Telegram app' && p.words > 0));
+  const pub = await tgApi('post', `/posts/${appId}/publish`).expect(200);
+  assert.match(pub.body.message, /Published by AI admin/);
+  assert.equal(pub.body.post.status, 'published');
+  assert.equal((await Article.findById(appId)).status, 'published');
+  assert.match((await tgApi('post', `/posts/${appId}/publish`).expect(400)).body.error, /already published/);
+  await tgApi('post', `/posts/${forApp2.body.article._id}/reject`).expect(200);
+  assert.equal((await Article.findById(forApp2.body.article._id)).status, 'draft');
+  await tgApi('post', `/posts/${appId}/delete`).expect(404);
+  await tgApi('post', '/posts/not-an-id/publish').expect(404);
+  // New photo from the app; recent posts list it.
+  await Article.updateOne({ _id: appId }, { $set: { 'seo.focusKeyword': 'laptop office' } });
+  const photo = await tgApi('post', `/posts/${appId}/photo`).expect(200);
+  assert.match(photo.body.message, /New photo saved/);
+  assert.ok(photo.body.post.cover);
+  assert.ok((await tgApi('get', '/posts?which=recent').expect(200)).body.items.some((p) => p.id === appId));
+  // Autopilot on/off and a website article.
+  await tgApi('put', '/autopilot').send({ enabled: true }).expect(200);
+  assert.equal((await SiteSettings.getSingleton()).autopilot.enabled, true);
+  await tgApi('put', '/autopilot').send({ enabled: false }).expect(200);
+  assert.equal((await SiteSettings.getSingleton()).autopilot.enabled, false);
+  assert.ok(await ActivityLog.exists({ action: 'autopilot.update', summary: /Telegram app/ }));
+  assert.match((await tgApi('post', '/site').send({ url: 'not-a-site' }).expect(400)).body.error, /not a website address/);
+  const siteRes = await tgApi('post', '/site').send({ url: 'acme-tools.example/app', sponsored: true, notes: 'pricing' }).expect(201);
+  const appJob = await ResearchJob.findById(siteRes.body.jobId);
+  assert.equal(appJob.input.siteUrl, 'https://acme-tools.example/app');
+  assert.equal(appJob.input.sponsored, true);
+  await ResearchJob.deleteOne({ _id: appJob._id }); // not for the job runner (no network here)
+  // A blog account that is no longer an editor loses access.
+  const linkedUser = (await TelegramBot.findOne({ key: 'telegram' })).chats[0].user;
+  await User.updateOne({ _id: linkedUser }, { $set: { active: false } });
+  await tgApi('get', '/overview').expect(403);
+  await User.updateOne({ _id: linkedUser }, { $set: { active: true } });
+
+  // With a public https address, the Menu button opens the app and /app sends an app button.
+  await SiteSettings.updateOne({ key: 'site' }, { $set: { siteUrl: 'https://blog.example' } });
+  sim.telegram = [];
+  assert.ok(await bot.registerCommands(TG_TOKEN));
+  assert.deepEqual(sim.telegram.findLast((m) => m.method === 'setChatMenuButton').menu_button, { type: 'web_app', text: 'Open app', web_app: { url: 'https://blog.example/tg-app' } });
+  await bot.handleUpdate({ update_id: 80, message: { chat: { ...me, type: 'private' }, from: { id: 111 }, text: '/app' } });
+  assert.deepEqual(sim.telegram.at(-1).reply_markup.inline_keyboard[0][0].web_app, { url: 'https://blog.example/tg-app' });
+  await SiteSettings.updateOne({ key: 'site' }, { $set: { siteUrl: '' } });
+  await say(81, '/app');
+  assert.match(sim.telegram.at(-1).text, /public https address/);
+  // The /tg-app page is never indexed.
+  const appHead = await renderHead('/tg-app', 'https://blog.example');
+  assert.equal(appHead.status, 200);
+  assert.equal(appHead.noindex, true);
+  assert.equal(appHead.tags, null);
+  assert.match(buildRobots('https://blog.example', true), /Disallow: \/tg-app/);
+
+  // The bot's profile photo is the site icon (uploaded as a JPG file), once until it changes.
+  sim.telegram = [];
+  const refreshed = await request(app).post('/api/admin/telegram/refresh').set(as('admin')).expect(200);
+  assert.equal(refreshed.body.ok, true, refreshed.body.message);
+  assert.ok(refreshed.body.botPhoto.setAt);
+  const upload = sim.telegram.find((m) => m.method === 'setMyProfilePhoto');
+  assert.deepEqual(JSON.parse(upload.photo), { type: 'static', photo: 'attach://bot_photo' });
+  assert.equal(upload.bot_photo.type, 'image/jpeg');
+  assert.ok(upload.bot_photo.size > 1000);
+  await request(app).post('/api/admin/telegram/refresh').set(as('editor')).expect(403);
+  sim.telegram = [];
+  assert.deepEqual(await bot.setBotPhoto(TG_TOKEN), { ok: true, changed: false });
+  assert.equal(sim.telegram.filter((m) => m.method === 'setMyProfilePhoto').length, 0, 'not uploaded again');
 
   // Unlinking and removing the bot.
   await request(app).delete('/api/admin/telegram/chats/111').set(as('admin')).expect(200);

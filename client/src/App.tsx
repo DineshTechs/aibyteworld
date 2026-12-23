@@ -36,6 +36,8 @@ const GrowthPage = lazy(() => import('./pages/admin/GrowthPage'));
 const NewsletterAdminPage = lazy(() => import('./pages/admin/NewsletterAdminPage'));
 const MonetizationPage = lazy(() => import('./pages/admin/MonetizationPage'));
 const RefreshPage = lazy(() => import('./pages/admin/RefreshPage'));
+// The Telegram Mini App (opened from the bot).
+const TelegramAppPage = lazy(() => import('./pages/TelegramAppPage'));
 
 export default function App() {
   return (
@@ -57,6 +59,7 @@ export default function App() {
           <Route path="*" element={<NotFoundPage />} />
         </Route>
 
+        <Route path="tg-app" element={<TelegramAppPage />} />
         <Route path="admin/login" element={<LoginPage />} />
         <Route path="admin" element={<AdminLayout />}>
           <Route index element={<OverviewPage />} />

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { tg } from '../integrations/telegram.js';
 import { SiteSettings, TelegramBot } from '../models/index.js';
 import { logActivity } from '../services/activityService.js';
-import { createLinkCode, registerCommands, sendToChats } from '../services/telegram/bot.js';
+import { appUrl, createLinkCode, load, registerCommands, sendToChats, setBotPhoto } from '../services/telegram/bot.js';
 import { encryptSecret } from '../utils/crypto.js';
 import { asyncHandler, badRequest, notFound } from '../utils/http.js';
 import { tgEscape } from '../integrations/telegram.js';
@@ -24,6 +24,8 @@ async function view() {
     summaryTime: doc.summaryTime,
     timezone: (await SiteSettings.getSingleton()).autopilot?.timezone || 'UTC',
     linkCode: code ? { code: code.code, expiresAt: code.expiresAt, link: doc.botUsername ? `https://t.me/${doc.botUsername}?start=${code.code}` : '' } : null,
+    appUrl: await appUrl(),
+    botPhoto: { setAt: doc.botPhoto?.setAt || null, error: doc.botPhoto?.error || '' },
     lastPollAt: doc.lastPollAt || null,
     lastError: doc.lastError,
   };
@@ -60,7 +62,7 @@ export const updateTelegram = asyncHandler(async (req, res) => {
     }
     // Polling needs the webhook removed; harmless when there is none.
     await tg(b.token, 'deleteWebhook', { drop_pending_updates: false }).catch(() => {});
-    await registerCommands(b.token); // the "/" command menu in Telegram
+    await registerCommands(b.token); // the "/" command menu and the app button in Telegram
     doc.token = encryptSecret(b.token);
     doc.tokenLast4 = b.token.slice(-4);
     if (doc.botUsername && doc.botUsername !== me.username) doc.chats = []; // a different bot cannot reach the old chats
@@ -81,6 +83,7 @@ export const updateTelegram = asyncHandler(async (req, res) => {
   }
   if (b.summaryTime) doc.summaryTime = b.summaryTime;
   await doc.save();
+  if (b.token) await setBotPhoto(b.token, { force: true }); // the site icon as the bot's photo
   if (changes.length) await logActivity(req, 'telegram.update', { summary: `Telegram: ${changes.join(', ')}` });
   res.json(await view());
 });
@@ -115,4 +118,16 @@ export const testTelegram = asyncHandler(async (req, res) => {
   const sent = await sendToChats(`🔔 Test message from <b>${tgEscape(site)}</b>. Notifications work.`);
   if (!sent) throw badRequest(`No message could be sent. ${(await TelegramBot.getSingleton()).lastError || ''}`.trim());
   res.json({ sent, ...(await view()) });
+});
+
+// Sets the bot's menu (app button) and profile photo again, e.g. after the
+// Site URL or the site icon changed.
+export const refreshTelegram = asyncHandler(async (req, res) => {
+  const { token } = await load();
+  if (!token) throw badRequest('Add the bot token first.');
+  const menu = await registerCommands(token);
+  const photo = await setBotPhoto(token, { force: true });
+  await logActivity(req, 'telegram.update', { summary: 'Telegram menu and bot photo updated' });
+  const problems = [!menu && 'the menu could not be set', !photo.ok && `the photo could not be set (${photo.error})`].filter(Boolean);
+  res.json({ ok: !problems.length, message: problems.length ? `Done, but ${problems.join(' and ')}.` : 'Menu and bot photo updated.', ...(await view()) });
 });

@@ -55,7 +55,7 @@ export async function buildSitemap(base) {
 
 export function buildRobots(base, allowIndexing) {
   if (!allowIndexing) return 'User-agent: *\nDisallow: /\n';
-  return `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\nDisallow: /search\n\nSitemap: ${base}/sitemap.xml\n`;
+  return `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /tg-app\nDisallow: /api/\nDisallow: /search\n\nSitemap: ${base}/sitemap.xml\n`;
 }
 
 export async function buildRss(base, settings) {
@@ -123,7 +123,7 @@ export async function renderHead(pathname, base) {
     bingVerification: settings.analytics?.bingVerification || '',
     // Google tags, in the page itself so Google's setup checks find them.
     // Consent Mode keeps them cookie-free until the visitor accepts.
-    tags: /^\/admin(\/|$)/.test(pathname) ? null : googleTags(settings.analytics, (await Monetization.getSingleton()).adsense),
+    tags: /^\/(admin|tg-app)(\/|$)/.test(pathname) ? null : googleTags(settings.analytics, (await Monetization.getSingleton()).adsense),
   };
   const path = pathname.replace(/\/+$/, '') || '/';
   let m;
@@ -132,6 +132,10 @@ export async function renderHead(pathname, base) {
     head.ld.push({ '@context': 'https://schema.org', '@graph': [{ '@type': 'WebSite', name: site, url: `${base}/`, ...(head.description ? { description: head.description } : {}), inLanguage: 'en', publisher: { '@id': `${base}/#organization` }, potentialAction: { '@type': 'SearchAction', target: `${base}/search?q={search_term_string}`, 'query-input': 'required name=search_term_string' } }, { ...org, '@id': `${base}/#organization` }] });
   } else if (path.startsWith('/admin')) {
     head.title = `Admin | ${site}`;
+    head.noindex = true;
+  } else if (path === '/tg-app') {
+    // The Telegram Mini App (admin tools inside Telegram): never in search results.
+    head.title = `${site} app`;
     head.noindex = true;
   } else if (path === '/search') {
     head.title = `Search | ${site}`;

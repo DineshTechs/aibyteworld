@@ -1,4 +1,5 @@
 import * as telegram from '../controllers/telegramController.js';
+import * as tgApp from '../controllers/tgAppController.js';
 import * as growth from '../controllers/growthController.js';
 import * as newsletter from '../controllers/newsletterController.js';
 import { Router } from 'express';
@@ -42,6 +43,17 @@ router.post('/public/newsletter/confirm', publicWriteLimiter, newsletter.publicC
 router.post('/public/newsletter/unsubscribe', trackLimiter, newsletter.publicUnsubscribe);
 router.post('/public/track', trackLimiter, validateBody(pub.trackSchema), pub.track);
 router.post('/public/affiliate/:id/click', trackLimiter, pub.affiliateClick);
+
+// Telegram Mini App (signed in with Telegram's initData, see tgAppController).
+const t = Router();
+t.use(tgApp.requireTelegramUser);
+t.get('/overview', tgApp.overview);
+t.get('/posts', tgApp.listPosts);
+t.post('/posts/:id/:action', tgApp.postAction);
+t.put('/autopilot', validateBody(tgApp.autopilotSchema), tgApp.setAutopilot);
+t.post('/autopilot/run', aiJobLimiter, tgApp.runAutopilot);
+t.post('/site', aiJobLimiter, validateBody(tgApp.siteSchema), tgApp.siteArticle);
+router.use('/tg', t);
 
 // ---------- Authentication ----------
 router.post('/auth/login', loginLimiter, validateBody(auth.loginSchema), auth.login);
@@ -106,6 +118,7 @@ a.delete('/telegram/token', adminOnly, telegram.removeTelegramToken);
 a.post('/telegram/link', adminOnly, telegram.createTelegramLink);
 a.delete('/telegram/chats/:chatId', adminOnly, telegram.removeTelegramChat);
 a.post('/telegram/test', adminOnly, telegram.testTelegram);
+a.post('/telegram/refresh', adminOnly, telegram.refreshTelegram);
 a.get('/growth', adminOnly, growth.getGrowth);
 a.put('/growth', adminOnly, validateBody(growth.growthSchema), growth.updateGrowth);
 a.delete('/growth/keys/:name', adminOnly, growth.removeGrowthSecret);
