@@ -20,7 +20,7 @@ interface TelegramView {
   appUrl: string;
   botPhoto: { setAt: string | null; error: string };
 }
-type NotifyKey = 'started' | 'held' | 'review' | 'submitted' | 'published' | 'failed' | 'problems' | 'system' | 'dailySummary';
+type NotifyKey = 'started' | 'held' | 'review' | 'submitted' | 'published' | 'failed' | 'problems' | 'system' | 'checkup' | 'dailySummary';
 
 const NOTIFY: { key: NotifyKey; label: string; help: string }[] = [
   { key: 'started', label: 'Writing started', help: 'When an AI article starts (Autopilot, AI Studio, website articles, refreshes), or resumes after a restart.' },
