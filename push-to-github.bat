@@ -45,6 +45,8 @@ git add -A
 rem Photos used by posts go to GitHub too, so the hosted site has them. They stay
 rem listed in .gitignore, so photos saved on the live server are never removed by a redeploy.
 git add -f server/uploads
+rem The GitHub workflow (.github) is kept on GitHub only; this PC never changes or removes it.
+git reset -q -- .github 2>nul
 git diff --cached --quiet || git -c user.name="DineshTechs" -c user.email="DineshTechs@users.noreply.github.com" commit -q -m "Update from %COMPUTERNAME% %DATE% %TIME%"
 
 echo.
