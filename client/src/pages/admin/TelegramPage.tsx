@@ -31,7 +31,8 @@ const NOTIFY: { key: NotifyKey; label: string; help: string }[] = [
   { key: 'failed', label: 'Article failed', help: 'An AI article failed, or Autopilot skipped a scheduled post.' },
   { key: 'problems', label: 'Problems while writing', help: 'The article was finished, but a provider was switched (for example out of quota), or a photo or website page could not be fetched.' },
   { key: 'system', label: 'Site and background errors', help: 'Site restarts, and errors in scheduled publishing, translations, the newsletter, sharing or the site being unreachable. The same error is sent at most once an hour.' },
-  { key: 'dailySummary', label: 'Daily summary', help: 'Posts published, posts waiting, and visitors.' },
+  { key: 'checkup', label: 'Post checkups', help: 'After the daily Autopilot checkup: posts checked, fixes made, and what is left.' },
+  { key: 'dailySummary', label: 'Daily summary', help: 'Posts published, posts waiting, visitors and AI usage.' },
 ];
 
 export default function TelegramPage() {

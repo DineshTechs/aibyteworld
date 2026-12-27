@@ -1,6 +1,6 @@
 import { logger } from '../config/logger.js';
 import { DEFAULT_IMAGE_ORDER, DEFAULT_RESEARCH_ORDER, DEFAULT_WRITER_ORDER, PROVIDER_INFO } from '../integrations/ai/index.js';
-import { Article, SiteSettings } from '../models/index.js';
+import { Article, SiteSettings, TelegramBot } from '../models/index.js';
 import { withoutCitationMarks } from '../utils/content.js';
 import { setUpCategories } from '../services/categories.js';
 
@@ -36,8 +36,16 @@ export async function cleanExcerpts() {
   return posts.length;
 }
 
+// The daily Telegram summary now comes at 8 pm by default. A summary still on
+// the old 9 pm default (never picked by the admin) moves to 8 pm once.
+export async function summaryAtEight() {
+  const r = await TelegramBot.updateOne({ key: 'telegram', summaryTime: '21:00', summaryTimeChosen: { $ne: true } }, { $set: { summaryTime: '20:00', summaryTimeChosen: true } });
+  return r.modifiedCount === 1;
+}
+
 export async function runMigrations() {
   await fixArticleTextIndex();
+  await summaryAtEight();
   await cleanExcerpts();
   await setUpCategories();
   const s = await SiteSettings.getSingleton();

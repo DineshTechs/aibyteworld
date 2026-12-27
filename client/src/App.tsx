@@ -20,6 +20,8 @@ const AnalyticsPage = lazy(() => import('./pages/admin/AnalyticsPage'));
 const AiProvidersPage = lazy(() => import('./pages/admin/ai/AiProvidersPage'));
 const AiStudioPage = lazy(() => import('./pages/admin/ai/AiStudioPage'));
 const AutopilotPage = lazy(() => import('./pages/admin/ai/AutopilotPage'));
+const AiUsagePage = lazy(() => import('./pages/admin/ai/AiUsagePage'));
+const CheckupPage = lazy(() => import('./pages/admin/CheckupPage'));
 const ResearchHistoryPage = lazy(() => import('./pages/admin/ai/ResearchHistoryPage'));
 const ResearchJobPage = lazy(() => import('./pages/admin/ai/ResearchJobPage'));
 const ArticleEditorPage = lazy(() => import('./pages/admin/ArticleEditorPage'));
@@ -36,6 +38,7 @@ const GrowthPage = lazy(() => import('./pages/admin/GrowthPage'));
 const NewsletterAdminPage = lazy(() => import('./pages/admin/NewsletterAdminPage'));
 const MonetizationPage = lazy(() => import('./pages/admin/MonetizationPage'));
 const RefreshPage = lazy(() => import('./pages/admin/RefreshPage'));
+const SavedPage = lazy(() => import('./pages/public/SavedPage'));
 // The Telegram Mini App (opened from the bot).
 const TelegramAppPage = lazy(() => import('./pages/TelegramAppPage'));
 
@@ -56,6 +59,7 @@ export default function App() {
           <Route path="privacy" element={<StaticPage page="privacy" />} />
           <Route path="terms" element={<StaticPage page="terms" />} />
           <Route path="newsletter" element={<NewsletterPage />} />
+          <Route path="saved" element={<SavedPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
 
@@ -81,6 +85,8 @@ export default function App() {
             <Route path="settings" element={<SettingsPage />} />
             <Route path="ai/providers" element={<AiProvidersPage />} />
             <Route path="ai/autopilot" element={<AutopilotPage />} />
+            <Route path="ai/usage" element={<AiUsagePage />} />
+            <Route path="checkups" element={<CheckupPage />} />
             <Route path="telegram" element={<TelegramPage />} />
             <Route path="growth" element={<GrowthPage />} />
             <Route path="newsletter" element={<NewsletterAdminPage />} />

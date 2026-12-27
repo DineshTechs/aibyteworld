@@ -49,7 +49,7 @@ const siteSettingsSchema = new mongoose.Schema(
       researchProviders: { type: [String], default: () => ['gemini', 'openai', 'anthropic', 'tavily'] },
       writerProviders: { type: [String], default: () => ['gemini', 'openai', 'anthropic', 'nous', 'groq', 'cerebras', 'mistral', 'openrouter', 'ollama'] },
       // Free photo libraries for post images, tried in order (see orderMode).
-      imageProviders: { type: [String], default: () => ['openverse', 'unsplash', 'pexels', 'wikimedia', 'pixabay', 'nasa'] },
+      imageProviders: { type: [String], default: () => ['openverse', 'unsplash', 'pexels', 'wikimedia', 'pixabay', 'wikipedia', 'nasa'] },
       // quality: always start with the best-quality ready provider (default).
       // custom: use the lists exactly in the order above.
       orderMode: { type: String, enum: ['quality', 'custom'], default: 'quality' },
@@ -86,6 +86,17 @@ const siteSettingsSchema = new mongoose.Schema(
       nextRunAt: { type: Date },
       lastRunAt: { type: Date },
       lastResult: { type: String, default: '' },
+      // Post checkups: a few published posts a day are checked again for SEO
+      // and readability, and safe fixes are made (services/seo/postCheckup.js).
+      checkup: {
+        enabled: { type: Boolean, default: true },
+        perDay: { type: Number, default: 5, min: 1, max: 50 },
+        autoFix: { type: Boolean, default: true },
+        time: { type: String, default: '03:00' }, // local time, Autopilot time zone
+        lastRunDay: { type: String, default: '' },
+        lastRunAt: { type: Date },
+        lastResult: { type: String, default: '' },
+      },
     },
     // One-time setup steps already done at server start (see services/categories.js).
     setupDone: { type: [String], default: () => [] },

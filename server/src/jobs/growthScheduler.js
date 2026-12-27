@@ -2,7 +2,8 @@ import { logger } from '../config/logger.js';
 import { digestTick } from '../services/newsletter/newsletterService.js';
 import { afterPublish, afterUpdate } from '../services/publishHooks.js';
 import { refreshTick } from '../services/refresh/refreshService.js';
-import { notifyReview, notifySystem } from '../services/telegram/bot.js';
+import { checkupTick } from '../services/seo/postCheckup.js';
+import { notifyCheckups, notifyReview, notifySystem } from '../services/telegram/bot.js';
 import { processTranslationOnce } from '../services/translate/translator.js';
 
 // Background work for growth features: translations (one at a time), the
@@ -28,6 +29,7 @@ export function startGrowthScheduler() {
   const t2 = setInterval(() => {
     digestTick().catch(fail('digest', 'Newsletter digest failed'));
     refreshTick().catch(fail('refresh', 'Post refresh scheduler failed'));
+    checkupTick(new Date(), { notify: notifyCheckups }).catch(fail('checkup', 'Post checkups failed'));
   }, 60000);
   t1.unref();
   t2.unref();

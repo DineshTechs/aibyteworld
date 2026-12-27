@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { ArticleCard, ArticleRow } from '../../components/ArticleCard';
 import { NewsletterForm } from '../../components/NewsletterForm';
 import { Seo } from '../../components/Seo';
+import { ContinueReading } from '../../components/Retention';
 import { EmptyState, ErrorState, Spinner, TagChip } from '../../components/ui';
 import { useSettings } from '../../context/SettingsContext';
 import { useFetch } from '../../hooks/useFetch';
@@ -72,6 +73,7 @@ export default function HomePage() {
           </Link>
         </p>
       </section>
+      <ContinueReading />
       {!lead ? (
         <EmptyState title="No articles have been published yet">Check back soon.</EmptyState>
       ) : (

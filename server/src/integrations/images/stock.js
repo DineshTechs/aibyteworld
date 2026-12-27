@@ -84,13 +84,14 @@ export const unsplash = {
 // Openly licensed images (Flickr, Wikimedia Commons, museums...). No key needed.
 // Only licences that allow commercial use are requested; each photo is credited
 // with title, creator, source and licence, as Creative Commons licences require.
-const CC_NAMES = { cc0: 'CC0', pdm: 'Public Domain Mark', by: 'CC BY', 'by-sa': 'CC BY-SA', 'by-nd': 'CC BY-ND' };
+const CC_NAMES = { cc0: 'CC0', pdm: 'Public Domain Mark', by: 'CC BY', 'by-sa': 'CC BY-SA' }; // no ND: photos are resized and cropped
 export const openverse = {
   kind: 'stock',
   async search({ query, perPage = 10 }) {
+    // Commercial use and changes allowed (no "ND" licences: photos are resized and cropped).
     // No size filter: "large" leaves very few results, mostly huge originals.
     const run = (text) =>
-      requestJson('Openverse', `https://api.openverse.org/v1/images/?q=${q(text)}&license_type=commercial&aspect_ratio=wide&mature=false&page_size=20`, {
+      requestJson('Openverse', `https://api.openverse.org/v1/images/?q=${q(text)}&license_type=commercial,modification&aspect_ratio=wide&mature=false&page_size=20`, {
         headers: { 'User-Agent': 'blogsite/1.0 (blog image search)' },
         timeoutMs: 25000,
       });
@@ -226,6 +227,69 @@ export const wikimedia = {
   async testConnection({ contact } = {}) {
     const r = await this.search({ query: 'computer', perPage: 5, contact });
     return { ok: true, message: `Wikimedia Commons works (no key needed). ${r.length} freely licensed photos found for a test search.` };
+  },
+};
+
+// ---------- Wikipedia topic photos: https://en.wikipedia.org/w/api.php ----------
+// The main photo of the Wikipedia articles that match the search: good for
+// posts about a named company, product, mission or place ("Ryanair",
+// "Gaganyaan", "GitHub"), where stock libraries have nothing. No key. Only
+// freely licensed photos (the same licence rules as Wikimedia Commons), never
+// logos or drawings, and each is credited with title, author and licence.
+export const wikipedia = {
+  kind: 'stock',
+  async search({ query, perPage = 10, contact }) {
+    const headers = { 'User-Agent': wikimediaAgent(contact), 'Api-User-Agent': wikimediaAgent(contact) };
+    const pages = await requestJson(
+      'Wikipedia',
+      `https://en.wikipedia.org/w/api.php?${new URLSearchParams({ action: 'query', format: 'json', formatversion: '2', generator: 'search', gsrsearch: String(query || '').slice(0, 100), gsrlimit: '6', prop: 'pageimages', piprop: 'name', pilicense: 'free' })}`,
+      { headers, timeoutMs: 20000 },
+    );
+    const found = (pages?.query?.pages || []).filter((p) => p.pageimage && /\.(jpe?g|png|webp)$/i.test(p.pageimage)).sort((a, b) => (a.index || 0) - (b.index || 0));
+    if (!found.length) return [];
+    const files = await requestJson(
+      'Wikipedia',
+      `https://commons.wikimedia.org/w/api.php?${new URLSearchParams({ action: 'query', format: 'json', formatversion: '2', titles: found.map((p) => `File:${p.pageimage}`).join('|'), prop: 'imageinfo', iiprop: 'url|size|mime|extmetadata', iiurlwidth: '1280', iiextmetadatafilter: 'LicenseShortName|LicenseUrl|Artist|ObjectName|ImageDescription|Categories|Restrictions|NonFree' })}`,
+      { headers, timeoutMs: 20000 },
+    );
+    const meta = (ii, k) => stripTags(ii?.extmetadata?.[k]?.value);
+    const byFile = new Map((files?.query?.pages || []).map((f) => [String(f.title || '').replace(/^File:/, '').replace(/_/g, ' '), f]));
+    return found
+      .map((p) => ({ p, f: byFile.get(String(p.pageimage).replace(/_/g, ' ')) }))
+      .map(({ p, f }) => ({ p, f, ii: f?.imageinfo?.[0] }))
+      .filter(({ ii }) => ii && /^image\/(jpeg|png|webp)$/.test(ii.mime) && ii.width >= 1000 && ii.width >= ii.height * 1.2)
+      .filter(({ f, ii }) => !AI_MADE.test([f.title, meta(ii, 'ObjectName'), meta(ii, 'ImageDescription'), meta(ii, 'Categories')].join(' ')) && !/\blogo|wordmark|icon\b/i.test(f.title))
+      .filter(({ ii }) => WM_LICENCE.test(meta(ii, 'LicenseShortName')) && !/\bnc\b|\bnd\b/i.test(meta(ii, 'LicenseShortName')) && !meta(ii, 'Restrictions') && !/true/i.test(meta(ii, 'NonFree')))
+      .slice(0, perPage)
+      .map(({ p, f, ii }) => {
+        const title = (meta(ii, 'ObjectName') || String(f.title || '').replace(/^File:/, '').replace(/\.[a-z0-9]+$/i, '')).slice(0, 120);
+        return {
+          id: `wikimedia-${f.pageid}`, // the same file found through Commons is the same photo
+          url: ii.thumburl || ii.url,
+          width: Math.min(ii.thumbwidth || ii.width, ii.width),
+          height: ii.thumbwidth && ii.thumbwidth < ii.width ? ii.thumbheight : ii.height,
+          alt: '',
+          open: true,
+          // The Wikipedia article's title counts as the photo's subject.
+          keywords: [p.title, title, meta(ii, 'ImageDescription'), meta(ii, 'Categories')].join(' ').slice(0, 1000),
+          credit: {
+            name: meta(ii, 'Artist').slice(0, 100) || 'Unknown author',
+            profileUrl: '',
+            source: 'Wikimedia Commons',
+            sourceUrl: 'https://commons.wikimedia.org',
+            pageUrl: ii.descriptionurl || '',
+            title,
+            license: meta(ii, 'LicenseShortName').replace(/^pd\b.*$/i, 'Public domain'),
+            licenseUrl: meta(ii, 'LicenseUrl'),
+          },
+          hotlink: false,
+          userAgent: wikimediaAgent(contact),
+        };
+      });
+  },
+  async testConnection({ contact } = {}) {
+    const r = await this.search({ query: 'International Space Station', perPage: 5, contact });
+    return { ok: true, message: `Wikipedia works (no key needed). ${r.length} freely licensed topic photo(s) found for a test search.` };
   },
 };
 

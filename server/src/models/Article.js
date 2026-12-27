@@ -66,6 +66,8 @@ const articleSchema = new mongoose.Schema(
     // An updated version from a refresh job, waiting to be applied or discarded.
     refresh: { type: mongoose.Schema.Types.Mixed },
     refreshedAt: { type: Date }, // last time a refresh was applied ("Updated on")
+    // The last post checkup (services/seo/postCheckup.js): { at, score, issues[], fixed }.
+    checkup: { type: mongoose.Schema.Types.Mixed },
   },
   { timestamps: true },
 );

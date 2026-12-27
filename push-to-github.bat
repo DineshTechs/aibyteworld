@@ -27,6 +27,14 @@ if not exist .git (
 
 git check-ignore -q server\.env || (echo STOP: server\.env would be uploaded. Nothing was uploaded. & pause & exit /b 1)
 
+git remote get-url origin >nul 2>&1 && git remote set-url origin %REPO% || git remote add origin %REPO%
+
+rem Claude may have pushed updates to GitHub already (the same files as this folder).
+rem Start from GitHub's latest commit and keep this folder's files as they are,
+rem so only real changes from this PC (photos, the website build) are added.
+echo Getting the latest from GitHub...
+git fetch -q origin main && git reset -q --mixed origin/main
+
 rem Build the website: the host runs the built copy in client\dist.
 echo Building the website (about a minute)...
 call npm --prefix client run build > logs\build.log 2>&1 || (echo Website build failed - see logs\build.log. Nothing was uploaded. & pause & exit /b 1)
@@ -39,7 +47,6 @@ rem listed in .gitignore, so photos saved on the live server are never removed b
 git add -f server/uploads
 git diff --cached --quiet || git -c user.name="DineshTechs" -c user.email="DineshTechs@users.noreply.github.com" commit -q -m "Update from %COMPUTERNAME% %DATE% %TIME%"
 
-git remote get-url origin >nul 2>&1 && git remote set-url origin %REPO% || git remote add origin %REPO%
 echo.
 echo Uploading to %REPO% ...
 git push -u origin main || goto fail

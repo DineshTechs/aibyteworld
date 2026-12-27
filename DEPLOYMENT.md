@@ -86,3 +86,15 @@ several Passenger processes for the app, ask support to limit it to one instance
 
 On your PC run `push-to-github.bat`: it builds the website, commits and pushes, and MilesWeb
 redeploys from GitHub. If a new version needs new packages, run the install again in the panel.
+
+## Automatic updates from Claude
+
+Claude pushes code changes to the `auto-update` branch on GitHub (and copies the same files to this
+PC). A GitHub Actions workflow (`.github/workflows/auto-update.yml`) then runs the server tests and
+the website type check, builds the website into `client/dist`, and only if all of that passes moves
+`main` forward. MilesWeb deploys `main` as before, so it only ever gets tested, built code. See the
+runs under the repository's **Actions** tab; a failed run changes nothing on `main`.
+
+`push-to-github.bat` still works for changes made on this PC (for example photos): it first takes
+GitHub's latest commit, keeps this folder's files, and adds only what differs.
+

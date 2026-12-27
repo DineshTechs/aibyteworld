@@ -181,6 +181,8 @@ Topic analysis → Internet research → Research verification → Article plann
 | POST | `/admin/telegram/link` | Creates a one-time link code (15 minutes) and a `t.me/<bot>?start=<code>` link |
 | DELETE | `/admin/telegram/chats/:chatId` | Unlinks a chat |
 | POST | `/admin/telegram/test` | Sends a test message to linked chats |
+| GET | `/admin/ai/usage?days=1\|7\|30\|90` | `{ days, total{calls,promptTokens,outputTokens,searches,costUsd,unpriced[]}, providers[], prices[] }` |
+| PUT | `/admin/ai/providers/:key/pricing` | `{ inputPerM?, outputPerM?, perSearch? }` in US dollars; `null` clears a price |
 | POST | `/admin/telegram/refresh` | Sets the bot's menu button (Open app, or the command list) and uploads the site icon as the bot's profile photo. `{ ok, message, ...view }` |
 
 Button presses (`a:<articleId>` publish, `r:<articleId>` back to draft) are accepted only from the
@@ -229,4 +231,14 @@ and lets in only the Telegram user who linked a chat, whose blog account must be
 | POST | `/tg/posts/:id/publish` · `/reject` · `/photo` | Same rules as the bot's buttons. `{ message, post }`; 400 when nothing changed |
 | PUT | `/tg/autopilot` | `{ enabled: boolean }` |
 | POST | `/tg/autopilot/run` | Starts an Autopilot post now |
+| PUT | `/tg/summary` | `{ time? "HH:MM", on? }` (admins only): daily summary time |
 | POST | `/tg/site` | `{ url, sponsored?, notes? }`: an AI article about a website; the draft comes to Telegram for approval |
+
+## Post checkups (admin, editor)
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/admin/checkups` | `{ settings{enabled,perDay,autoFix,time,timezone}, lastRunAt, lastResult, checked, total, averageScore, items[{id,title,slug,at,score,fixed,issues[{code,severity,message,fix,fixed}]}] }` |
+| PUT | `/admin/checkups/settings` | Admin only. `{ enabled, perDay 1–50, autoFix, time "HH:MM" }` |
+| POST | `/admin/checkups/run` | Checks the next posts in line now. `{ count? }` (up to 20) |
+| POST | `/admin/checkups/:id` | Checks one post. `{ fix?: boolean }` (default true) |

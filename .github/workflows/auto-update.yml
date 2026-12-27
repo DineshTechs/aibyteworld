@@ -1,0 +1,75 @@
+# Updates pushed by Claude go to the "auto-update" branch. This workflow runs
+# the tests and the website type check, builds the website (client/dist, which
+# the host serves), and only when everything passes moves "main" forward.
+# So "main" (what MilesWeb deploys) only ever gets tested, built code.
+name: Test, build and release
+
+on:
+  push:
+    branches: [auto-update]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: auto-update
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      mongo:
+        image: mongo:7
+        ports: ['27017:27017']
+    env:
+      NODE_ENV: test
+      MONGODB_URI: mongodb://localhost:27017
+      DB_NAME: ci_blogsite
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
+
+      - name: Random secrets for the test run only
+        run: |
+          echo "JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "SECRETS_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+
+      - name: Server tests
+        working-directory: server
+        run: |
+          npm ci
+          npm test
+
+      - name: Website type check and build
+        working-directory: client
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build
+
+      - name: Commit the built website and move main forward
+        run: |
+          git config user.name "DineshTechs"
+          git config user.email "DineshTechs@users.noreply.github.com"
+          git add -A client/dist
+          git diff --cached --quiet || git commit -q -m "Build website (client/dist)"
+          git fetch -q origin main
+          # Only a fast-forward: if main has commits this branch does not have, stop.
+          if ! git merge-base --is-ancestor origin/main HEAD; then
+            echo "::error::main has newer commits (pushed from the PC?). Nothing was released; rebase auto-update on main and push again."
+            exit 1
+          fi
+          git push origin HEAD:main
+          git push -f origin HEAD:auto-update

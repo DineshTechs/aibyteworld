@@ -4,7 +4,8 @@ import { getAdapter } from '../../integrations/ai/index.js';
 import { AiError, withRetry } from '../../integrations/ai/errors.js';
 import { stripFences } from '../../integrations/ai/gemini.js';
 import { Article, Category, ResearchJob, ResearchSource, SiteSettings } from '../../models/index.js';
-import { excerptFrom, htmlToText, makeSlug, plainText, readingTimeMinutes, sanitizeArticleHtml, uniqueSlug } from '../../utils/content.js';
+import { excerptFrom, htmlToText, makeSlug, plainText, readingTimeMinutes, sanitizeArticleHtml, uniqueSlug, withoutCitationMarks } from '../../utils/content.js';
+import { descriptionFromText, smartDescription, smartTitle } from '../../utils/seoText.js';
 import { extractPageMeta, safeFetch } from '../../utils/safeFetch.js';
 import { logActivity } from '../activityService.js';
 import { applyCitations } from './citations.js';
@@ -69,6 +70,15 @@ const clip = (t, max) => {
   if (s.length <= max) return s;
   return s.slice(0, max + 1).replace(/\s+\S*$/, '').replace(/[,;:\-–]+$/, '').trim();
 };
+// The model's description when it names the focus keyword; otherwise the
+// article's own sentence that does; otherwise the model's or the first sentence.
+export function pickDescription(fromModel, text, keyword, firstSentence) {
+  const kw = String(keyword || '').toLowerCase();
+  const model = smartDescription(fromModel || '', 155);
+  if (model.length >= 100 && (!kw || model.toLowerCase().includes(kw))) return model;
+  return descriptionFromText(withoutCitationMarks(text), keyword, 155) || model || smartDescription(firstSentence, 155);
+}
+
 const domainOf = (url) => {
   try {
     return new URL(url).hostname.replace(/^www\./, '');
@@ -516,12 +526,12 @@ export async function runPipeline(jobId) {
       }
       const firstSentence = (text.match(/^.{60,300}?[.!?](?=\s|$)/) || [text.slice(0, 155)])[0];
       const seo = {
-        title: clip(meta?.seoTitle || title, 60),
-        description: clip(meta?.metaDescription || firstSentence, 155),
+        title: smartTitle(meta?.seoTitle || title, 60),
+        description: pickDescription(meta?.metaDescription, text, keyword, firstSentence),
         slug: makeSlug(meta?.slug || keyword || title).split('-').slice(0, 8).join('-'),
         focusKeyword: clip(meta?.focusKeyword || keyword, 120),
         secondaryKeywords: (meta?.secondaryKeywords?.length ? meta.secondaryKeywords : job.analysis.secondaryKeywords || []).map((k) => plainText(k)).filter(Boolean).slice(0, 8),
-        ogTitle: clip(meta?.ogTitle || meta?.seoTitle || title, 70),
+        ogTitle: smartTitle(meta?.ogTitle || meta?.seoTitle || title, 70),
         ogDescription: clip(meta?.ogDescription || meta?.metaDescription || firstSentence, 200),
         faq: extractFaq(job.draftHtml),
       };

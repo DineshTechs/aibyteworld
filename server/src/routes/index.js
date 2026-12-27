@@ -1,5 +1,6 @@
 import * as telegram from '../controllers/telegramController.js';
 import * as tgApp from '../controllers/tgAppController.js';
+import * as checkup from '../controllers/checkupController.js';
 import * as growth from '../controllers/growthController.js';
 import * as newsletter from '../controllers/newsletterController.js';
 import { Router } from 'express';
@@ -53,6 +54,7 @@ t.post('/posts/:id/:action', tgApp.postAction);
 t.put('/autopilot', validateBody(tgApp.autopilotSchema), tgApp.setAutopilot);
 t.post('/autopilot/run', aiJobLimiter, tgApp.runAutopilot);
 t.post('/site', aiJobLimiter, validateBody(tgApp.siteSchema), tgApp.siteArticle);
+t.put('/summary', validateBody(tgApp.summarySchema), tgApp.setSummary);
 router.use('/tg', t);
 
 // ---------- Authentication ----------
@@ -142,6 +144,13 @@ a.delete('/ai/providers/:key/key', adminOnly, ai.removeProviderKey);
 a.get('/ai/providers/:key/models', adminOnly, ai.listProviderModels);
 a.post('/ai/providers/:key/test', adminOnly, ai.testProvider);
 a.post('/ai/providers/:key/reset-health', adminOnly, ai.resetProviderHealth);
+a.put('/ai/providers/:key/pricing', adminOnly, validateBody(ai.pricingSchema), ai.updatePricing);
+a.get('/ai/usage', adminOnly, ai.getUsage);
+// Post checkups (SEO and readability of published posts)
+a.get('/checkups', staff, checkup.getCheckups);
+a.put('/checkups/settings', adminOnly, validateBody(checkup.checkupSettingsSchema), checkup.updateCheckupSettings);
+a.post('/checkups/run', staff, checkup.runCheckupsNow);
+a.post('/checkups/:id', staff, id, checkup.checkupOne);
 a.get('/ai/status', staff, ai.aiStatus);
 a.get('/ai/settings', staff, ai.getAiSettings);
 a.put('/ai/settings', adminOnly, validateBody(ai.aiSettingsSchema), ai.updateAiSettings);

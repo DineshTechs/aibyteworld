@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 
-export const PROVIDER_KEYS = ['gemini', 'openai', 'anthropic', 'tavily', 'nous', 'groq', 'cerebras', 'mistral', 'openrouter', 'ollama', 'unsplash', 'pexels', 'pixabay', 'openverse', 'wikimedia', 'nasa'];
+export const PROVIDER_KEYS = ['gemini', 'openai', 'anthropic', 'tavily', 'nous', 'groq', 'cerebras', 'mistral', 'openrouter', 'ollama', 'unsplash', 'pexels', 'pixabay', 'openverse', 'wikimedia', 'wikipedia', 'nasa'];
 
 // One document per provider. The API key is stored encrypted (AES-256-GCM);
 // only its last four characters are ever returned by the API.
@@ -12,6 +12,12 @@ const aiProviderSchema = new mongoose.Schema(
     model: { type: String, default: '', maxlength: 120 },
     modelOutputLimit: { type: Number }, // max output tokens of the selected model
     baseUrl: { type: String, default: '', maxlength: 300 }, // Ollama only
+    // Prices the admin enters (US dollars), for the AI cost estimate. Empty = not set.
+    pricing: {
+      inputPerM: { type: Number, min: 0, default: null }, // per 1 million tokens in
+      outputPerM: { type: Number, min: 0, default: null }, // per 1 million tokens out
+      perSearch: { type: Number, min: 0, default: null }, // per web search
+    },
     // Recent failures per role (research | writer | image): the provider is
     // skipped until `until`, then tried first again. { [role]: { until, code, message, at } }
     health: { type: mongoose.Schema.Types.Mixed, default: () => ({}) },
@@ -37,6 +43,7 @@ aiProviderSchema.methods.toSafe = function toSafe() {
     isDefault: this.isDefault,
     model: this.model,
     baseUrl: this.baseUrl,
+    pricing: { inputPerM: this.pricing?.inputPerM ?? null, outputPerM: this.pricing?.outputPerM ?? null, perSearch: this.pricing?.perSearch ?? null },
     hasKey: Boolean(this.apiKeyLast4),
     apiKeyLast4: this.apiKeyLast4,
     lastTest: this.lastTest?.at ? this.lastTest : null,

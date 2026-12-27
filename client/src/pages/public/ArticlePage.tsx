@@ -1,11 +1,13 @@
 import DOMPurify from 'dompurify';
 import { AuthorLinks } from '../../components/AuthorLinks';
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AdUnit, AffiliateBoxes, AffiliateDisclosure } from '../../components/Monetization';
 import { Link, useParams } from 'react-router-dom';
 import { ArticleCard, ArticleMeta, ArticleRow, srcSetOf } from '../../components/ArticleCard';
 import { Seo } from '../../components/Seo';
+import { NewsletterForm } from '../../components/NewsletterForm';
+import { ResumeReading, SaveButton, TAKEAWAYS_CLASS, UpNext, useScrollPercent } from '../../components/Retention';
 import { ErrorState, PROSE, Spinner, TagChip, formatDate } from '../../components/ui';
 import { useSettings } from '../../context/SettingsContext';
 import { useFetch } from '../../hooks/useFetch';
@@ -39,35 +41,21 @@ function withAdPlaceholder(html: string, after: number): string {
 
 const READ_IN: Record<string, string> = { en: 'Read in English', hi: 'हिन्दी में पढ़ें' };
 
-// A thin bar at the top of the screen that fills as the reader scrolls through the post.
-function ReadingProgress({ target }: { target: RefObject<HTMLElement> }) {
-  const [pct, setPct] = useState(0);
-  useEffect(() => {
-    let frame = 0;
-    const update = () => {
-      frame = 0;
-      const el = target.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
-      const total = rect.height - window.innerHeight * 0.6;
-      setPct(total <= 0 ? 100 : Math.min(100, Math.max(0, (-rect.top / total) * 100)));
-    };
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(update);
-    };
-    update();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll);
-    return () => {
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
-      if (frame) cancelAnimationFrame(frame);
-    };
-  }, [target]);
+// A thin bar at the top of the screen that fills as the reader scrolls
+// through the post, with the reading time left.
+function ReadingProgress({ pct, minutes }: { pct: number; minutes: number }) {
+  const left = Math.ceil((minutes * (100 - pct)) / 100);
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-0 z-50 h-1" aria-hidden>
-      <div className="h-full bg-brand-600 transition-[width] duration-150 ease-out dark:bg-brand-400" style={{ width: `${pct}%` }} />
-    </div>
+    <>
+      <div className="pointer-events-none fixed inset-x-0 top-0 z-50 h-1" aria-hidden>
+        <div className="h-full bg-brand-600 transition-[width] duration-150 ease-out dark:bg-brand-400" style={{ width: `${pct}%` }} />
+      </div>
+      {pct > 3 && pct < 97 && minutes >= 3 && (
+        <div className="pointer-events-none fixed right-3 top-3 z-50 rounded-full bg-white/90 px-2.5 py-1 text-xs text-stone-600 shadow dark:bg-stone-900/90 dark:text-stone-300" aria-hidden>
+          {left} min left
+        </div>
+      )}
+    </>
   );
 }
 
@@ -94,6 +82,15 @@ export function prepareContent(rawHtml: string): { html: string; toc: TocItem[] 
     used.add(id);
     h.id = id;
     toc.push({ id, text, level: h.tagName === 'H2' ? 2 : 3 });
+  });
+  // "Key takeaways" (heading and its list) shown as a box.
+  root?.querySelectorAll('h2').forEach((h) => {
+    const list = h.nextElementSibling;
+    if (!/^key takeaways$/i.test((h.textContent || '').trim()) || !list || !/^(UL|OL)$/.test(list.tagName)) return;
+    const box = doc.createElement('div');
+    box.className = TAKEAWAYS_CLASS;
+    h.before(box);
+    box.append(h, list);
   });
   return { html: root?.innerHTML || '', toc };
 }
@@ -163,6 +160,7 @@ export default function ArticlePage() {
   const articleId = data?.article._id;
   const readingTime = data?.article.readingTime || 1;
   const trackingOn = settings.analytics?.enabled !== false;
+  const pct = useScrollPercent(bodyRef);
 
   // Counts the visit and whether the post was actually read (see services/analytics.ts).
   useEffect(() => {
@@ -175,6 +173,9 @@ export default function ArticlePage() {
   if (error || !data) return <ErrorState message={error || 'Could not load this article'} onRetry={reload} />;
 
   const { article, related, popular = [], previous, next, translations = [] } = data;
+  const listItem = { slug: article.slug, title: article.title, image: article.featuredImage?.url, readingTime: article.readingTime };
+  const nextPost = related[0] || popular.find((p) => p.slug !== article.slug);
+  const upNext = nextPost ? { slug: nextPost.slug, title: nextPost.title, image: nextPost.featuredImage?.url } : next;
   const origin = settings.siteUrl || window.location.origin;
   const url = `${origin}/blog/${article.slug}`;
   const category = article.categories[0];
@@ -192,8 +193,10 @@ export default function ArticlePage() {
     '@context': 'https://schema.org',
     '@graph': [
       {
-        '@type': 'Article',
-        headline: article.title,
+        '@type': 'BlogPosting',
+        headline: article.title.slice(0, 110),
+        articleSection: category?.name,
+        isAccessibleForFree: true,
         description: article.seo?.description || article.excerpt,
         image: image ? [image.startsWith('http') ? image : `${origin}${image}`] : undefined,
         datePublished: article.publishedAt,
@@ -238,7 +241,9 @@ export default function ArticlePage() {
         lang={lang}
         alternates={alternates}
       />
-      <ReadingProgress target={bodyRef} />
+      <ReadingProgress pct={pct} minutes={readingTime} />
+      <ResumeReading item={listItem} target={bodyRef} pct={pct} />
+      <UpNext pct={pct} post={upNext} />
 
       <nav aria-label="Breadcrumb" className="mb-6 text-sm text-stone-500">
         <ol className="flex flex-wrap items-center gap-1.5">
@@ -283,6 +288,7 @@ export default function ArticlePage() {
           {article.excerpt && <p className="mt-4 text-lg text-stone-600 dark:text-stone-400">{article.excerpt}</p>}
           <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
             <ArticleMeta article={article} />
+            <SaveButton item={{ slug: article.slug, title: article.title, image: article.featuredImage?.url, readingTime: article.readingTime }} />
             {article.refreshedAt && (
               <p className="text-xs text-stone-500 dark:text-stone-400">
                 Updated <time dateTime={article.refreshedAt}>{formatDate(article.refreshedAt)}</time>
@@ -313,6 +319,12 @@ export default function ArticlePage() {
             {adHost && inArticle && createPortal(<AdUnit client={inArticle.client!} slot={inArticle.inArticleSlot!} />, adHost)}
             {data.affiliate && <AffiliateBoxes affiliate={data.affiliate} />}
             {adsense?.enabled && adsense.client && adsense.endSlot && <AdUnit client={adsense.client} slot={adsense.endSlot} />}
+
+            <section className="card mt-10 p-5" aria-label="Newsletter">
+              <p className="font-serif text-lg font-semibold text-stone-900 dark:text-stone-50">Found this useful?</p>
+              <p className="mb-3 text-sm text-stone-600 dark:text-stone-400">Get the week's best posts from {settings.siteName} by email. No spam; unsubscribe any time.</p>
+              <NewsletterForm />
+            </section>
 
             {article.tags.length > 0 && (
               <div className="mt-10 flex flex-wrap gap-2">

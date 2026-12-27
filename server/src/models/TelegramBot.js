@@ -32,9 +32,11 @@ const telegramSchema = new mongoose.Schema(
       started: { type: Boolean, default: true }, // an AI article started (or resumed)
       problems: { type: Boolean, default: true }, // provider switches or missing photos while writing
       system: { type: Boolean, default: true }, // site restarts and background task errors
+      checkup: { type: Boolean, default: true }, // daily post checkups (SEO fixes)
       dailySummary: { type: Boolean, default: true },
     },
-    summaryTime: { type: String, default: '21:00', match: /^([01]\d|2[0-3]):[0-5]\d$/ }, // in the Autopilot time zone
+    summaryTime: { type: String, default: '20:00', match: /^([01]\d|2[0-3]):[0-5]\d$/ }, // in the Autopilot time zone
+    summaryTimeChosen: { type: Boolean, default: false }, // set once the admin picks a time (old 21:00 default moves to 20:00 otherwise)
     // The bot's profile photo, set from the site icon (server/assets/bot-photo.jpg).
     // The hash tells whether the current photo is already uploaded.
     botPhoto: { hash: { type: String, default: '' }, setAt: Date, error: { type: String, default: '' } },

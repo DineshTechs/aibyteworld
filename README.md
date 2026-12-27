@@ -135,15 +135,24 @@ and alt text for each; the photo's own description is used as alt text when it h
 
 | Library | Cost | Notes | Key |
 |---|---|---|---|
-| **Openverse** (tried first) | **free** | openly licensed photos from Flickr, Wikimedia Commons and museums; only licences that allow commercial use; saved to your site | **none needed** |
+| **Openverse** (tried first) | **free** | openly licensed photos from Flickr, Wikimedia Commons and museums; only licences that allow commercial use and changes (no "ND" licences, since photos are resized and cropped); saved to your site | **none needed** |
 | Unsplash | **free** (50 requests an hour for new apps) | shown from Unsplash, as its rules require | <https://unsplash.com/oauth/applications> |
 | Pexels | **free** (200 searches an hour) | saved to your site | <https://www.pexels.com/api/> |
 | **Wikimedia Commons** | **free** | millions of photos from the Wikipedia media library; only CC0, public domain, CC BY and CC BY-SA files without extra restrictions; a 1280 px copy is saved to your site. Wikimedia asks for contact details, so your public Site URL (or the contact email in Website Settings) is sent with each request | **none needed** |
 | Pixabay | **free** (100 requests a minute) | saved to your site | <https://pixabay.com/api/docs/> |
+| **Wikipedia topic photos** | **free** | the main photo of matching Wikipedia articles, for posts about a named company, product, mission or place ("Ryanair", "Gaganyaan"); free licences only, never logos; credited like Wikimedia Commons | **none needed** |
 | **NASA Images** (tried last) | **free** | space, science and engineering photos, generally not copyrighted; photos credited to news agencies are skipped | **none needed** |
 
 Flickr is not offered: since 2025 its API keys need a Pro account, and a blog that earns ad revenue
 needs a separately approved commercial key. Openverse already includes Flickr's openly licensed photos.
+
+Photos from the open libraries (Openverse, Wikimedia Commons, Wikipedia) are matched by their own
+titles and tags, which are often loose. A photo is used only when it shares most of the meaningful
+words of the search (one shared word such as "business" is not enough), the best match is taken
+first, and titles that describe an event, a person or a place ("presented an award", a beach or a
+landmark) are skipped unless the search asks for them. For the best tech photos, add the free
+**Unsplash**, **Pexels** and **Pixabay** keys in AI Providers: their own search ranks photos by
+relevance, and they are tried when Openverse has no good match.
 
 Each photo is captioned with the photographer and library, as the libraries ask (Openverse photos
 also name the photo title and its Creative Commons licence, with links), and no photo is
@@ -210,10 +219,14 @@ otherwise the unsourced sentence is removed. So no unverified statistic reaches 
 and Autopilot posts are no longer held just because a model added a stray number.
 
 An **SEO step** writes the SEO title, meta description, slug, keywords and social (Open Graph)
-text. The site also provides:
+text. Long titles are shortened at a natural break ("Ryanair Data Breach: What Happened"), never
+mid-phrase ("…How to Protect Your"), and a meta description that does not name the focus keyword is
+replaced with the post's own sentence that does. The site name is added to the page title only while
+the whole title fits in about 65 characters. New posts start with a **Key takeaways** box, keep
+paragraphs short and use tables for comparisons. The site also provides:
 
 - `/sitemap.xml`, `/robots.txt` (admin and API blocked) and `/rss.xml`
-- Article (with the cover photo), BreadcrumbList, FAQPage (from the FAQ section), WebSite and Organization structured data
+- BlogPosting (cover photo with its size, word count, section), BreadcrumbList, FAQPage (from the FAQ section), WebSite and Organization structured data
 - cover photos in the sitemap, Open Graph image size tags, and width/height on every photo to avoid layout shift
 - canonical URLs, Open Graph and Twitter cards, `noindex` for admin and search pages
 - a live **SEO checklist** in the editor
@@ -225,6 +238,37 @@ each page's title, description, canonical, Open Graph and structured data into t
 server (crawlers see them without running JavaScript), and returning a real 404 for missing pages.
 Set **Public site URL** in Website Settings so links in the sitemap and tags use your domain. None of
 this guarantees rankings or indexing.
+
+### Post Checkups (Autopilot)
+
+Every day at 03:00 (Autopilot time zone; changeable) Autopilot checks 5 published posts again,
+never-checked posts first, then those checked longest ago. Each post gets a score out of 100 and a
+list of problems. With **fix automatically** on (the default), safe fixes are made at once:
+
+- search titles cut mid-phrase or too long, social titles cut mid-phrase
+- missing or weak meta descriptions (replaced with the post's own sentence that names the focus keyword)
+- stray spaces before punctuation, FAQ answers for search results, excerpts with citation numbers
+- missing alt text on the cover and in-text photos, a missing category, a missing cover photo
+- too few links to related posts on the site
+
+Facts and wording are never changed. Thin or out-of-date posts are only reported; fix them with
+**Refresh Old Posts**, where the new version waits for your approval. See and change it in the admin
+→ **Post Checkups** (check now, check one post again), with `/checkup` in Telegram, and in a Telegram
+message after each daily run. These are guidelines; no checkup can promise rankings.
+
+Why no SEO npm library: the site already writes its meta tags, structured data, sitemap, RSS,
+hreflang and IndexNow pings on the server, and these checks are written for this site's posts. A
+library would not add ranking power, and every new package is something more to keep updated.
+
+### Keeping readers on the site
+
+- **Up next**: near the end of a post, a small card suggests a related post.
+- **Continue where you left off**: coming back to a post they had not finished, readers can jump to where they stopped.
+- **Continue reading** on the home page: posts the reader started but did not finish.
+- **Save for later**: a button on every post, and a **Saved** page (`/saved`, not indexed) linked from the header.
+- **Minutes left** next to the reading progress bar, and a newsletter sign-up at the end of each post.
+
+All of this is kept in the reader's browser only; nothing is sent to the server.
 
 ## Analytics and search engines
 
@@ -271,6 +315,21 @@ Commands: `/app` (open the Telegram app), `/pending`, `/recent`, `/site`, `/stat
 
 The bot polls Telegram for messages, so it works without a public web address, but only while the
 blog server is running.
+
+### Daily summary time
+
+The daily summary arrives at 8 pm (Autopilot time zone) by default. Change it in the admin → Telegram,
+in the Telegram app (Home → Daily summary), or with `/summary_time 9pm` (`/summary_time off` / `on`).
+Only administrators can change it. The summary also lists the last 24 hours of AI use.
+
+### AI usage and cost
+
+Every AI call and web search is counted (tokens in, tokens out, searches) per provider and model, by the
+hour, kept for about 13 months. See it in the admin → **AI Usage & Cost**, with `/usage` in Telegram, or
+in the Telegram app. Cost is an estimate from prices you enter on that page (US dollars per 1 million
+tokens in/out and per search). Providers on a free plan count as $0 until you enter prices; a paid
+provider with no prices is shown as "price not set" and left out of the total, so no price is guessed.
+Your provider's billing page has the exact amount.
 
 ### Telegram app (Mini App) and bot photo
 

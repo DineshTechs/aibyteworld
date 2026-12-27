@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { NewsletterForm } from '../components/NewsletterForm';
 import { CookieSettingsLink, SiteAnalytics } from '../components/SiteAnalytics';
+import { useReadingList } from '../components/Retention';
 import { useSettings } from '../context/SettingsContext';
 import { useTheme } from '../context/ThemeContext';
 
@@ -39,6 +40,7 @@ function SearchBox({ onDone }: { onDone?: () => void }) {
 export default function PublicLayout() {
   const { settings } = useSettings();
   const { theme, toggle } = useTheme();
+  const { saved } = useReadingList();
   const [open, setOpen] = useState(false);
   const { pathname, search } = useLocation();
 
@@ -77,6 +79,11 @@ export default function PublicLayout() {
             <div className="hidden lg:block">
               <SearchBox />
             </div>
+            {saved.length > 0 && (
+              <Link to="/saved" className="btn btn-sm" title="Posts you saved for later">
+                ★ <span className="hidden sm:inline">Saved</span> {saved.length}
+              </Link>
+            )}
             <button type="button" className="btn btn-sm" onClick={toggle} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}>
               {theme === 'dark' ? '☀ Light' : '☾ Dark'}
             </button>

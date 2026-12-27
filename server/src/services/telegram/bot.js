@@ -15,6 +15,7 @@ import { applyRefresh, discardRefresh } from '../refresh/refreshService.js';
 import { SpinError, replaceArticleCover } from '../images/coverSpin.js';
 import { rotationOrder } from '../categories.js';
 import { JobStartError, startAiJob } from '../ai/jobService.js';
+import { fmtTokens, fmtUsd, usageLine, usageSummary } from '../ai/usage.js';
 
 // Telegram bot: sends notifications, lets linked admins approve or reject
 // posts with buttons, and answers a few commands. It polls Telegram for
@@ -149,6 +150,23 @@ async function notify(kind, build) {
 }
 
 // ---------- Notifications ----------
+/** After the daily post checkups: what was checked and fixed. */
+export async function notifyCheckups(summary) {
+  return notify('checkup', async () => {
+    const base = await publicBase();
+    const worst = [...summary.results].sort((a, b) => a.score - b.score).slice(0, 5);
+    const lines = [
+      `🩺 <b>Post checkups</b>: ${summary.checked} post(s) checked, ${summary.fixed} fix(es) made automatically.`,
+      ...worst.map((r) => {
+        const open = r.issues.filter((i) => !i.fixed);
+        return `• ${base ? `<a href="${esc(`${base}/blog/${r.slug}`)}">${esc(r.title)}</a>` : esc(r.title)}: ${r.score}/100${r.fixed ? ` (fixed ${r.fixed})` : ''}${open.length ? ` · to do: ${esc(open.slice(0, 2).map((i) => i.message.split('. ')[0]).join('; '))}` : ''}`;
+      }),
+      summary.needRefresh ? `\n${summary.needRefresh} post(s) need new research: use Refresh Old Posts in the admin.` : '',
+    ].filter(Boolean);
+    return { text: lines.join('\n') };
+  });
+}
+
 export const notifyHeld = (article, reasons) =>
   notify('held', async () => ({
     text: `⏸ <b>Autopilot post waiting for your approval</b>\n\n${articleSummary(article)}\n\nWhy it was held:\n${reasons.map((r) => `• ${esc(r)}`).join('\n')}`,
@@ -297,6 +315,9 @@ export const COMMANDS = [
   { command: 'run', menu: 'Start an Autopilot post now', help: 'Start an Autopilot post now (the next category in the rotation).' },
   { command: 'status', menu: 'Autopilot, next post and AI providers', help: 'Autopilot on or off, the next post time and category, posts waiting, and which AI providers are ready.' },
   { command: 'stats', menu: 'Views and reads today and this week', help: 'Page views and reads today and in the last 7 days, the read rate, and the top post.' },
+  { command: 'usage', menu: 'AI tokens and cost', help: 'AI use in the last 24 hours, 7 days and 30 days: calls, tokens in and out, web searches and the estimated cost, per provider. Costs use the prices you enter in the blog admin → AI Usage; free plans count as $0.' },
+  { command: 'summary_time', menu: 'Change the daily summary time', help: 'Show or change when the daily summary arrives. Example: <code>/summary_time 8pm</code>, <code>/summary_time 20:30</code>. <code>/summary_time off</code> stops it, <code>/summary_time on</code> starts it again.' },
+  { command: 'checkup', menu: 'Check old posts for SEO now', help: 'Run the post checkup now on the next posts in line (the same as the daily Autopilot checkup): SEO titles and descriptions, alt text, internal links and more. Safe fixes are made at once; the rest is listed.' },
   { command: 'autopilot_on', menu: 'Turn Autopilot on', help: 'Turn Autopilot on.' },
   { command: 'autopilot_off', menu: 'Turn Autopilot off', help: 'Turn Autopilot off (posts already being written still finish).' },
   { command: 'unlink', menu: 'Stop messages to this chat', help: 'Stop all messages to this chat. Link it again from the blog admin → Telegram.' },
@@ -376,6 +397,69 @@ async function cmdStats(chatId) {
     top ? `Top post: ${esc(top.title)} (${top.views} views, ${top.reads} reads)` : 'No visits recorded yet.',
   ];
   return sendToChats(lines.join('\n'), { only: chatId });
+}
+
+async function cmdUsage(chatId) {
+  const now = new Date();
+  const [d1, d7, d30] = await Promise.all([1, 7, 30].map((days) => usageSummary(new Date(now.getTime() - days * 86400000), now)));
+  const lines = [
+    '🤖 <b>AI usage</b>',
+    `<b>Last 24 hours</b>: ${esc(usageLine(d1.total))}`,
+    `<b>Last 7 days</b>: ${esc(usageLine(d7.total))}`,
+    `<b>Last 30 days</b>: ${esc(usageLine(d30.total))}`,
+  ];
+  if (d30.providers.length) {
+    lines.push('', '<b>By provider, last 30 days</b>');
+    for (const p of d30.providers.slice(0, 8)) {
+      const cost = p.costUsd === null ? 'price not set' : `${fmtUsd(p.costUsd)}${p.freePlan ? ' (free plan)' : ''}`;
+      lines.push(`• ${esc(p.name)}: ${p.calls} calls, ${fmtTokens(p.promptTokens)} in / ${fmtTokens(p.outputTokens)} out${p.searches ? `, ${p.searches} searches` : ''} · ${esc(cost)}`);
+    }
+  }
+  lines.push('', '<i>Estimate from the prices set in the blog admin → AI Usage. Your provider\'s billing page has the exact amount.</i>');
+  return sendToChats(lines.join('\n'), { only: chatId });
+}
+
+// "8pm", "8:30 pm", "20", "20:30", "0830" -> "HH:MM" (24-hour), or null.
+export function parseClock(text) {
+  const m = String(text || '').trim().toLowerCase().replace(/\./g, ':').match(/^(\d{1,2})(?::?(\d{2}))?\s*(am|pm)?$/);
+  if (!m) return null;
+  let h = Number(m[1]);
+  const min = Number(m[2] || 0);
+  if (min > 59) return null;
+  if (m[3]) {
+    if (h < 1 || h > 12) return null;
+    h = (h % 12) + (m[3] === 'pm' ? 12 : 0);
+  } else if (h > 23) return null;
+  return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+}
+
+const clock12 = (hhmm) => {
+  const [h, m] = hhmm.split(':').map(Number);
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
+};
+
+async function cmdSummaryTime(chat, args) {
+  const doc = await TelegramBot.findOne({ key: 'telegram' }).lean();
+  const tz = (await SiteSettings.getSingleton()).autopilot?.timezone || 'UTC';
+  const current = doc?.summaryTime || '20:00';
+  const on = doc?.notify?.dailySummary !== false;
+  const arg = args.trim().toLowerCase();
+  if (!arg) {
+    return sendToChats(`The daily summary arrives at <b>${clock12(current)}</b> (${esc(tz)})${on ? '' : ', but it is off'}. Change it with <code>/summary_time 8pm</code>.`, { only: chat.chatId });
+  }
+  const user = await User.findById(chat.user);
+  if (user?.role !== 'admin') return sendToChats('Only an administrator can change the daily summary.', { only: chat.chatId });
+  const by = { user: user || { _id: chat.user, name: 'Telegram' } };
+  if (arg === 'off' || arg === 'on') {
+    await TelegramBot.updateOne({ key: 'telegram' }, { $set: { 'notify.dailySummary': arg === 'on' } });
+    await logActivity(by, 'telegram.update', { summary: `Daily summary turned ${arg} from Telegram` });
+    return sendToChats(arg === 'on' ? `The daily summary is on, at ${clock12(current)} (${esc(tz)}).` : 'The daily summary is off. Send /summary_time on to start it again.', { only: chat.chatId });
+  }
+  const time = parseClock(arg);
+  if (!time) return sendToChats('Send a time like <code>/summary_time 8pm</code> or <code>/summary_time 20:30</code>.', { only: chat.chatId });
+  await TelegramBot.updateOne({ key: 'telegram' }, { $set: { summaryTime: time, summaryTimeChosen: true, 'notify.dailySummary': true } });
+  await logActivity(by, 'telegram.update', { summary: `Daily summary time set to ${time} from Telegram` });
+  return sendToChats(`Done. The daily summary will arrive at <b>${clock12(time)}</b> (${esc(tz)}) every day.`, { only: chat.chatId });
 }
 
 async function setAutopilot(on, chat) {
@@ -561,6 +645,26 @@ export async function handleUpdate(update) {
     case '/run':
       await cmdRun(chat);
       break;
+    case '/usage':
+      await cmdUsage(chatId);
+      break;
+    case '/summary_time':
+      await cmdSummaryTime(chat, args.join(' '));
+      break;
+    case '/checkup': {
+      const user = await User.findById(chat.user);
+      if (!user || !['admin', 'editor'].includes(user.role)) {
+        await reply(chatId, 'The blog account linked to this chat cannot run checkups.');
+        break;
+      }
+      await reply(chatId, '🩺 Checking posts…');
+      const { runCheckups } = await import('../seo/postCheckup.js');
+      const cfg = (await SiteSettings.getSingleton()).autopilot?.checkup || {};
+      const summary = await runCheckups({ count: Math.min(cfg.perDay || 5, 10), autoFix: cfg.autoFix !== false, user });
+      if (!summary.checked) await reply(chatId, 'No published posts to check.');
+      else if (!(await notifyCheckups(summary))) await reply(chatId, `Checked ${summary.checked} post(s), ${summary.fixed} fix(es) made. (Checkup messages are off in the admin → Telegram.)`);
+      break;
+    }
     case '/autopilot_on':
       await setAutopilot(true, chat);
       break;
@@ -589,16 +693,17 @@ export async function maybeSendDailySummary(now = new Date()) {
   const s = await SiteSettings.getSingleton();
   const tz = s.autopilot?.timezone || 'UTC';
   const { day, time } = localParts(now, tz);
-  if (time < (doc.summaryTime || '21:00') || doc.lastSummaryDay === day) return false;
+  if (time < (doc.summaryTime || '20:00') || doc.lastSummaryDay === day) return false;
   const claimed = await TelegramBot.updateOne({ key: 'telegram', lastSummaryDay: { $ne: day } }, { $set: { lastSummaryDay: day } });
   if (claimed.modifiedCount !== 1) return false;
 
   const since = new Date(now.getTime() - 24 * 3600 * 1000);
-  const [published, pending, jobs, overview] = await Promise.all([
+  const [published, pending, jobs, overview, ai] = await Promise.all([
     Article.find({ status: 'published', publishedAt: { $gte: since, $lte: now } }).select('title').lean(),
     Article.countDocuments({ status: 'pending_approval' }),
     ResearchJob.countDocuments({ 'autopilot.enabled': true, createdAt: { $gte: since } }),
     analyticsOverview(7),
+    usageSummary(since, now),
   ]);
   const top = overview.mostRead[0] || overview.mostViewed[0];
   const lines = [
@@ -610,6 +715,7 @@ export async function maybeSendDailySummary(now = new Date()) {
     `Visitors, last 7 days: ${overview.totals.views} views, ${overview.totals.reads} reads`,
     top ? `Most read: ${esc(top.title)}` : '',
     s.autopilot?.enabled ? `Next Autopilot post: ${timeIn(s.autopilot.nextRunAt, tz)}` : 'Autopilot is off.',
+    `AI, last 24 hours: ${esc(usageLine(ai.total))} (details: /usage)`,
   ];
   await sendToChats(lines.filter((l) => l !== '').join('\n').replace('\n\n\n', '\n\n'));
   return true;

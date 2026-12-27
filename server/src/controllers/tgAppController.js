@@ -1,8 +1,9 @@
 import { z } from 'zod';
-import { Article, ResearchJob, SiteSettings, User } from '../models/index.js';
+import { Article, ResearchJob, SiteSettings, TelegramBot, User } from '../models/index.js';
 import { logActivity } from '../services/activityService.js';
 import { providerChain } from '../services/ai/providerService.js';
 import { JobStartError, startAiJob } from '../services/ai/jobService.js';
+import { usageSummary } from '../services/ai/usage.js';
 import { analyticsOverview } from '../services/analyticsService.js';
 import { startAutopilotPost } from '../services/autopilot/runner.js';
 import { nextRunTime } from '../services/autopilot/schedule.js';
@@ -57,7 +58,8 @@ function postView(a, base) {
 export const overview = asyncHandler(async (req, res) => {
   const s = await SiteSettings.getSingleton();
   const ap = s.autopilot;
-  const [pending, writer, research, images, next, day, week, running] = await Promise.all([
+  const now = new Date();
+  const [pending, writer, research, images, next, day, week, running, ai1, ai30, bot] = await Promise.all([
     Article.countDocuments({ status: 'pending_approval' }),
     providerChain(s.ai, 'writer'),
     providerChain(s.ai, 'research'),
@@ -66,6 +68,9 @@ export const overview = asyncHandler(async (req, res) => {
     analyticsOverview(1),
     analyticsOverview(7),
     ResearchJob.find({ status: { $in: ['queued', 'running'] } }).sort({ createdAt: -1 }).limit(5).select('input.topic input.siteUrl status createdAt').lean(),
+    usageSummary(new Date(now.getTime() - 86400000), now),
+    usageSummary(new Date(now.getTime() - 30 * 86400000), now),
+    TelegramBot.findOne({ key: 'telegram' }).select('summaryTime notify').lean(),
   ]);
   const names = (c) => c.chain.map((p) => p.info.name.replace(/ \(.*\)$/, '')).slice(0, 4);
   const top = week.mostRead[0] || week.mostViewed[0];
@@ -80,6 +85,8 @@ export const overview = asyncHandler(async (req, res) => {
       week: { views: week.totals.views, reads: week.totals.reads, readRate: week.totals.readRate },
       top: top ? { title: top.title, views: top.views, reads: top.reads } : null,
     },
+    ai: { day: ai1.total, month: ai30.total, providers: ai30.providers.slice(0, 6).map((p) => ({ name: p.name, calls: p.calls, promptTokens: p.promptTokens, outputTokens: p.outputTokens, costUsd: p.costUsd, freePlan: p.freePlan })) },
+    summary: { time: bot?.summaryTime || '20:00', on: bot?.notify?.dailySummary !== false, canChange: req.user.role === 'admin' },
     running: running.map((j) => ({ id: String(j._id), topic: j.input?.topic || j.input?.siteUrl || '', status: j.status, createdAt: j.createdAt })),
   });
 });
@@ -152,4 +159,18 @@ export const siteArticle = asyncHandler(async (req, res) => {
     if (err instanceof JobStartError) throw badRequest(err.message);
     throw err;
   }
+});
+
+export const summarySchema = z.object({ time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time like 20:00').optional(), on: z.boolean().optional() });
+
+export const setSummary = asyncHandler(async (req, res) => {
+  if (req.user.role !== 'admin') throw forbidden('Only an administrator can change the daily summary.');
+  const $set = {};
+  if (req.body.time) Object.assign($set, { summaryTime: req.body.time, summaryTimeChosen: true });
+  if (typeof req.body.on === 'boolean') $set['notify.dailySummary'] = req.body.on;
+  if (!Object.keys($set).length) throw badRequest('Nothing to change.');
+  await TelegramBot.updateOne({ key: 'telegram' }, { $set });
+  const doc = await TelegramBot.findOne({ key: 'telegram' }).select('summaryTime notify').lean();
+  await logActivity(req, 'telegram.update', { summary: `Daily summary ${doc.notify?.dailySummary === false ? 'off' : `at ${doc.summaryTime}`} (from the Telegram app)` });
+  res.json({ time: doc.summaryTime, on: doc.notify?.dailySummary !== false, canChange: true });
 });

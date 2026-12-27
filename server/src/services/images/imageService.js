@@ -141,6 +141,11 @@ const clipAlt = (s) => {
 export const UNSUITABLE_PHOTO =
   /\b(?:nypl|scan(?:ned)? by|manuscripts?|handwritten|hand-written|deeds?|land survey|survey of land|maps?|atlas|engravings?|lithographs?|etchings?|woodcuts?|illustrations? from|plate \d+|page \d+|herbarium|specimens?|postage stamps?|postcards?|newspapers?|magazine covers?|book covers?|posters?|comics?|cosplay|superheroe?s?|justice league|avengers|marvel|star wars|movies?|film stills?|trailers?|album covers?|lego|action figures?|toys?|memes?|logos?|coat of arms|flag of)\b|\b1[5-8]\d\d\b|\b19[0-4]\d\b/i;
 
+// Open-library photo titles that describe an event, a person or a place
+// rather than a subject ("Col. X presented an award to Y", "Morro do Pão de Açúcar").
+const OFF_TOPIC_PHOTO =
+  /\b(?:presented|presents|award(?:s|ed)?|ceremony|graduation|wedding|funeral|birthday|commander|colonel|col\.|sgt\.|gen\.|lt\.|mayor|senator|governor|ribbon cutting|groundbreaking|portrait of|headshot|selfie|vacation|holiday|lodge|national park|cathedral|church|temple|beach|mountain|morro|sunset|sunrise)\b/i;
+
 // Words too common to show that a photo matches a search ("review", "people").
 const GENERIC_WORDS = new Set(
   'the and for with from into about using use used uses new best top how what why who your you our their this that these those more most very than then them they are was were has have had not but can will just like over under after before during while modern digital online review reviewing reviews guide guides tips ways people person man woman men women team working work works someone something image photo picture shot view concept background closeup close-up looking showing shows small large big good great high low simple'.split(' '),
@@ -154,21 +159,32 @@ const stems = (s) => new Set((String(s || '').toLowerCase().match(/[a-z]{3,}/g) 
  * meaningful word with the search; Pexels, Unsplash and Pixabay rank their
  * own results by relevance and are trusted.
  */
-export function photoFits(r, query) {
+export function photoMatch(r, query) {
   const text = [r.credit?.title, r.alt, r.keywords].filter(Boolean).join(' ');
-  if (UNSUITABLE_PHOTO.test(text)) return false;
-  if (!r.open) return true;
+  if (UNSUITABLE_PHOTO.test(text)) return 0;
+  if (r.open && OFF_TOPIC_PHOTO.test(r.credit?.title || '') && !OFF_TOPIC_PHOTO.test(query)) return 0;
+  if (!r.open) return 1;
   const wanted = stems(query);
-  if (!wanted.size) return true;
+  if (!wanted.size) return 1;
   const have = stems(text);
-  return [...wanted].some((w) => have.has(w));
+  const hits = [...wanted].filter((w) => have.has(w)).length;
+  // Most of the search must be in the photo's own words: one shared word
+  // ("business") let an award ceremony illustrate a post on AI for small business.
+  if (!hits || (wanted.size >= 3 && hits < 2)) return 0;
+  return hits / wanted.size;
 }
+export const photoFits = (r, query) => photoMatch(r, query) >= 0.5;
 
 // One photo from one library: the best match not used in this post or on the site before.
 async function fromProvider(p, brief, ctx) {
   const adapter = getAdapter(p.key);
   const results = await adapter.search({ apiKey: p.apiKey, query: brief.query, perPage: 10, appName: ctx.appName, contact: ctx.contact });
-  const fresh = results.filter((r) => r.url && !ctx.used.has(r.id) && ((r.width || 0) >= 800 || r.sizeUnknown) && photoFits(r, brief.query));
+  const fresh = results
+    .filter((r) => r.url && !ctx.used.has(r.id) && ((r.width || 0) >= 800 || r.sizeUnknown) && photoFits(r, brief.query))
+    // Best match first; ties keep the library's own order.
+    .map((r, i) => ({ r, i, score: photoMatch(r, brief.query) }))
+    .sort((a, b) => b.score - a.score || a.i - b.i)
+    .map((x) => x.r);
   const usedBefore = new Set((await Media.find({ sourceId: { $in: fresh.map((r) => r.id) } }, 'sourceId').lean()).map((m) => m.sourceId));
   const candidates = fresh.filter((r) => !usedBefore.has(r.id));
   // Covers of 1200 px or wider can appear as large cards in Google Discover.

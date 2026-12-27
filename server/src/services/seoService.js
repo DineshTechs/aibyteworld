@@ -133,6 +133,10 @@ export async function renderHead(pathname, base) {
   } else if (path.startsWith('/admin')) {
     head.title = `Admin | ${site}`;
     head.noindex = true;
+  } else if (path === '/saved') {
+    // The reader's own saved posts (kept in their browser): nothing to index.
+    head.title = `Saved posts | ${site}`;
+    head.noindex = true;
   } else if (path === '/tg-app') {
     // The Telegram Mini App (admin tools inside Telegram): never in search results.
     head.title = `${site} app`;
@@ -151,7 +155,8 @@ export async function renderHead(pathname, base) {
     const url = `${base}/blog/${a.slug}`;
     const image = absUrl(base, a.featuredImage?.url);
     Object.assign(head, {
-      title: `${a.seo?.title || a.title} | ${site}`,
+      // The site name only while the whole title fits Google's ~65 characters.
+      title: ((t) => (`${t} | ${site}`.length <= 65 ? `${t} | ${site}` : t))(a.seo?.title || a.title),
       description: a.seo?.description || a.excerpt,
       ogTitle: a.seo?.ogTitle || a.seo?.title || a.title,
       ogDescription: a.seo?.ogDescription || a.seo?.description || a.excerpt,
@@ -179,11 +184,14 @@ export async function renderHead(pathname, base) {
     const cat = a.categories?.[0];
     const graph = [
       {
-        '@type': 'Article',
+        '@type': 'BlogPosting',
         headline: a.title.slice(0, 110),
         inLanguage: head.lang,
         description: head.description,
-        ...(image ? { image: [image] } : {}),
+        ...(image ? { image: [a.featuredImage?.width ? { '@type': 'ImageObject', url: image, width: a.featuredImage.width, height: a.featuredImage.height } : image] } : {}),
+        ...(a.contentText ? { wordCount: a.contentText.split(/\s+/).filter(Boolean).length } : {}),
+        ...(cat ? { articleSection: cat.name } : {}),
+        isAccessibleForFree: true,
         datePublished: a.publishedAt,
         dateModified: a.updatedAt,
         ...(a.author ? { author: personLd(a.author, base) } : {}),

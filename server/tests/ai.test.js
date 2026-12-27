@@ -367,6 +367,17 @@ globalThis.fetch = async (url, init = {}) => {
       { id: `nc-${n}`, title: 'Not for business', url: 'https://example.org/nc.jpg', creator: 'X', license: 'by-nc', license_version: '4.0', width: 2048, height: 1152 },
     ] });
   }
+  if (u.startsWith('https://en.wikipedia.org/w/api.php')) {
+    sim.calls.push(`wikipedia:${new URL(u).searchParams.get('gsrsearch')}`);
+    return json(200, { query: { pages: [
+      { pageid: 1, index: 1, title: 'Ryanair', pageimage: 'Ryanair_Boeing_737.jpg' },
+      { pageid: 2, index: 2, title: 'Ryanair logo', pageimage: 'Ryanair_logo.svg' },
+    ] } });
+  }
+  if (u.startsWith('https://commons.wikimedia.org/w/api.php') && new URL(u).searchParams.get('titles')) {
+    const ext = (name) => ({ LicenseShortName: { value: name }, LicenseUrl: { value: 'https://creativecommons.org/licenses/by-sa/4.0' }, Artist: { value: 'Pilot Pat' }, ObjectName: { value: 'Ryanair Boeing 737 at Dublin' } });
+    return json(200, { query: { pages: [{ pageid: 555, title: 'File:Ryanair Boeing 737.jpg', imageinfo: [{ mime: 'image/jpeg', width: 3000, height: 2000, thumburl: 'https://upload.wikimedia.org/x/1280px-Ryanair.jpg', thumbwidth: 1280, thumbheight: 853, descriptionurl: 'https://commons.wikimedia.org/wiki/File:Ryanair_Boeing_737.jpg', extmetadata: ext('CC BY-SA 4.0') }] }] } });
+  }
   if (u.startsWith('https://commons.wikimedia.org/w/api.php')) {
     sim.wmAgent = h['User-Agent'] || '';
     const query = new URL(u).searchParams.get('gsrsearch');
@@ -416,7 +427,7 @@ before(async () => {
   await s.save();
   // Openverse needs no key, so it would add photos to every job; only the images test turns it on.
   // Keyless photo sources would reach the internet; tests switch them on when needed.
-  await AIProvider.create([{ key: 'openverse', enabled: false }, { key: 'wikimedia', enabled: false }, { key: 'nasa', enabled: false }]);
+  await AIProvider.create([{ key: 'openverse', enabled: false }, { key: 'wikimedia', enabled: false }, { key: 'wikipedia', enabled: false }, { key: 'nasa', enabled: false }]);
 });
 
 after(async () => {
@@ -703,7 +714,7 @@ test('other providers: keys, models and connection tests for OpenAI, Anthropic, 
   assert.equal(ot.body.ok, true, ot.body.message);
 
   const list = await request(app).get('/api/admin/ai/providers').set(as('admin')).expect(200);
-  assert.deepEqual(list.body.items.map((p) => p.key), ['gemini', 'openai', 'anthropic', 'tavily', 'nous', 'groq', 'cerebras', 'mistral', 'openrouter', 'ollama', 'unsplash', 'pexels', 'pixabay', 'openverse', 'wikimedia', 'nasa']);
+  assert.deepEqual(list.body.items.map((p) => p.key), ['gemini', 'openai', 'anthropic', 'tavily', 'nous', 'groq', 'cerebras', 'mistral', 'openrouter', 'ollama', 'unsplash', 'pexels', 'pixabay', 'openverse', 'wikimedia', 'wikipedia', 'nasa']);
   assert.equal(list.body.items.find((p) => p.key === 'pexels').kind, 'image');
   assert.equal(list.body.items.find((p) => p.key === 'gemini').quality.label, 'Top quality');
   assert.equal(list.body.items.find((p) => p.key === 'ollama').keySource, 'not_needed');
@@ -1682,6 +1693,101 @@ test('Telegram: link a chat, notifications with Publish/Reject buttons, only the
   sim.telegram = [];
   assert.deepEqual(await bot.setBotPhoto(TG_TOKEN), { ok: true, changed: false });
   assert.equal(sim.telegram.filter((m) => m.method === 'setMyProfilePhoto').length, 0, 'not uploaded again');
+
+  // Wikipedia topic photos: the main photo of matching articles, free licences only, no logos.
+  const { wikipedia } = await import('../src/integrations/images/stock.js');
+  const wp = await wikipedia.search({ query: 'Ryanair', contact: 'owner@example.test' });
+  assert.equal(wp.length, 1);
+  assert.equal(wp[0].id, 'wikimedia-555');
+  assert.equal(wp[0].credit.license, 'CC BY-SA 4.0');
+  assert.match(wp[0].keywords, /^Ryanair /);
+
+  // Post checkups: safe fixes are saved and logged; the rest is listed.
+  const ck = await Article.create({ title: 'Checkup post: What Happened and How to Protect Your Travel Info', slug: 'checkup-post', content: '<p>Passengers had details exposed [1] .</p><p>The checkup topic matters for every traveller who books online today.</p>', excerpt: '', status: 'published', publishedAt: new Date(), author: (await User.findOne({ role: 'admin' }))._id, seo: { title: 'Checkup post: What Happened and How to Protect Your', description: '', focusKeyword: 'checkup topic' }, featuredImage: { url: '/uploads/x.jpg', alt: '' } });
+  const checked = await request(app).post(`/api/admin/checkups/${ck._id}`).set(as('editor')).send({ fix: true }).expect(200);
+  assert.ok(checked.body.item.fixed >= 3, JSON.stringify(checked.body.item.issues));
+  const ckAfter = await Article.findById(ck._id);
+  assert.equal(ckAfter.seo.title, 'Checkup post: What Happened');
+  assert.match(ckAfter.seo.description, /checkup topic matters/);
+  assert.match(ckAfter.content, /exposed \[1\]\.<\/p>/);
+  assert.ok(ckAfter.history.some((h) => /Post checkup/.test(h.note || '')));
+  assert.ok(ckAfter.checkup.score > 0 && ckAfter.checkup.issues.some((i) => i.code === 'thin' && !i.fixed));
+  const ckList = await request(app).get('/api/admin/checkups').set(as('editor')).expect(200);
+  assert.ok(ckList.body.items.some((i) => i.id === String(ck._id)));
+  await request(app).put('/api/admin/checkups/settings').set(as('editor')).send({ enabled: true, perDay: 2, autoFix: true, time: '03:00' }).expect(403);
+  await request(app).put('/api/admin/checkups/settings').set(as('admin')).send({ enabled: true, perDay: 2, autoFix: false, time: '00:00' }).expect(200);
+  const { checkupTick } = await import('../src/services/seo/postCheckup.js');
+  await SiteSettings.updateOne({ key: 'site' }, { $set: { 'autopilot.checkup.lastRunDay': '' } });
+  sim.telegram = [];
+  const tick = await checkupTick(new Date(), { notify: bot.notifyCheckups });
+  assert.equal(tick.checked, 2);
+  assert.equal(tick.fixed, 0, 'report only when automatic fixes are off');
+  assert.match(sent(/Post checkups/)[0].text, /2 post\(s\) checked/);
+  assert.equal(await checkupTick(new Date()), null, 'once a day');
+  await say(95, '/checkup');
+  assert.ok(sim.telegram.some((m) => /Post checkups|Checked/.test(m.text || '')));
+  await request(app).put('/api/admin/checkups/settings').set(as('admin')).send({ enabled: false, perDay: 5, autoFix: true, time: '03:00' }).expect(200);
+
+  // AI usage and cost: every AI call is counted; cost uses only the prices entered.
+  const { recordUsage, usageSummary, usageLine } = await import('../src/services/ai/usage.js');
+  const { AiUsage } = await import('../src/models/index.js');
+  assert.ok((await AiUsage.countDocuments()) > 0, 'AI calls made by the earlier jobs were counted');
+  const nousBefore = (await usageSummary(new Date(Date.now() - 3600000))).providers.find((p) => p.provider === 'nous');
+  await recordUsage({ provider: 'nous', model: 'hermes-test', promptTokens: 2_000_000, outputTokens: 500_000 });
+  let use = await request(app).get('/api/admin/ai/usage?days=1').set(as('admin')).expect(200);
+  let nous = use.body.providers.find((p) => p.provider === 'nous');
+  assert.equal(nous.costUsd, null, 'a paid provider without prices is not guessed');
+  assert.ok(use.body.total.unpriced.includes(nous.name));
+  assert.ok(use.body.prices.some((p) => p.key === 'tavily' && p.searchOnly));
+  await request(app).get('/api/admin/ai/usage').set(as('editor')).expect(403);
+  await request(app).put('/api/admin/ai/providers/nous/pricing').set(as('admin')).send({ inputPerM: -1 }).expect(400);
+  await request(app).put('/api/admin/ai/providers/unsplash/pricing').set(as('admin')).send({ inputPerM: 1 }).expect(400);
+  await request(app).put('/api/admin/ai/providers/nous/pricing').set(as('admin')).send({ inputPerM: 1.5, outputPerM: 4 }).expect(200);
+  use = await request(app).get('/api/admin/ai/usage?days=1').set(as('admin')).expect(200);
+  nous = use.body.providers.find((p) => p.provider === 'nous');
+  const extraIn = nousBefore?.promptTokens || 0;
+  const extraOut = nousBefore?.outputTokens || 0;
+  assert.equal(nous.costUsd, Math.round(((2_000_000 + extraIn) / 1e6 * 1.5 + (500_000 + extraOut) / 1e6 * 4) * 10000) / 10000);
+  const gem = use.body.providers.find((p) => p.provider === 'gemini');
+  if (gem) assert.ok(gem.freePlan && gem.costUsd === 0, 'free plans count as $0');
+  assert.match(usageLine({ calls: 3, promptTokens: 1500, outputTokens: 20000, searches: 2, costUsd: 0.5, unpriced: [] }), /^3 calls · 1\.5k in \/ 20k out tokens · 2 searches · ≈\$0\.50$/);
+  await request(app).put('/api/admin/ai/providers/nous/pricing').set(as('admin')).send({ inputPerM: null, outputPerM: null }).expect(200);
+  await say(90, '/usage');
+  assert.match(sim.telegram.at(-1).text, /AI usage[\s\S]*Last 24 hours[\s\S]*Nous Research/);
+  const appOv = await tgApi('get', '/overview').expect(200);
+  assert.ok(appOv.body.ai.day.calls > 0);
+
+  // Daily summary time: 8 pm by default, changed from Telegram or the app.
+  assert.equal(bot.parseClock('8pm'), '20:00');
+  assert.equal(bot.parseClock('8:30 PM'), '20:30');
+  assert.equal(bot.parseClock('12am'), '00:00');
+  assert.equal(bot.parseClock('20'), '20:00');
+  assert.equal(bot.parseClock('7.15'), '07:15');
+  assert.equal(bot.parseClock('25:00'), null);
+  assert.equal(bot.parseClock('13pm'), null);
+  const { summaryAtEight } = await import('../src/scripts/migrations.js');
+  await TelegramBot.updateOne({ key: 'telegram' }, { $set: { summaryTime: '21:00', summaryTimeChosen: false } });
+  assert.equal(await summaryAtEight(), true);
+  assert.equal((await TelegramBot.findOne({ key: 'telegram' })).summaryTime, '20:00');
+  assert.equal(await summaryAtEight(), false, 'only once');
+  await say(91, '/summary_time');
+  assert.match(sim.telegram.at(-1).text, /8:00 pm/);
+  await say(92, '/summary_time 9:30pm');
+  assert.equal((await TelegramBot.findOne({ key: 'telegram' })).summaryTime, '21:30');
+  await say(93, '/summary_time banana');
+  assert.match(sim.telegram.at(-1).text, /Send a time like/);
+  await say(94, '/summary_time off');
+  assert.equal((await TelegramBot.findOne({ key: 'telegram' })).notify.dailySummary, false);
+  await tgApi('put', '/summary').send({ time: '20:00', on: true }).expect(200);
+  const sumDoc = await TelegramBot.findOne({ key: 'telegram' });
+  assert.equal(sumDoc.summaryTime, '20:00');
+  assert.equal(sumDoc.notify.dailySummary, true);
+  await tgApi('put', '/summary').send({ time: '25:00' }).expect(400);
+  // The summary includes AI usage.
+  await TelegramBot.updateOne({ key: 'telegram' }, { $set: { summaryTime: '00:00', lastSummaryDay: '' } });
+  sim.telegram = [];
+  assert.equal(await bot.maybeSendDailySummary(new Date()), true);
+  assert.match(sent(/Daily summary/)[0].text, /AI, last 24 hours: \d+ calls/);
 
   // Unlinking and removing the bot.
   await request(app).delete('/api/admin/telegram/chats/111').set(as('admin')).expect(200);

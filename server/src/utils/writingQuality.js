@@ -73,7 +73,7 @@ export function extractFaq(html) {
   let m;
   while ((m = re.exec(section)) && out.length < 10) {
     const question = htmlToText(m[1]).slice(0, 300);
-    const answer = htmlToText(m[2].replace(/<sup>[\s\S]*?<\/sup>/gi, '')).slice(0, 1200);
+    const answer = htmlToText(m[2].replace(/<sup>[\s\S]*?<\/sup>/gi, '')).replace(/\s+([.,;:!?])/g, '$1').slice(0, 1200);
     if (question.length > 5 && answer.length > 10) out.push({ question, answer });
   }
   return out;

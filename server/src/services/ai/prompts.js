@@ -200,7 +200,9 @@ ${list}
 
 Write the article body as HTML using only these tags: h2, h3, p, ul, ol, li, strong, em, a, blockquote, table, thead, tbody, tr, th, td.
 Rules:
-- Start with a short introduction paragraph (no heading), then the sections in the outline.
+- Start with a short introduction paragraph (no heading) that says what the reader will get from the post.
+- Then <h2>Key takeaways</h2> with a <ul> of 3 to 5 one-sentence points from the findings (cited like the rest), so a reader who skims still gets the answer. Then the sections in the outline.
+- Keep paragraphs short (2 to 4 sentences). Where the post compares options, prices, specs or steps, put them in a <table> with a header row.
 - End with a closing section (with a specific heading, not "Conclusion"), then <h2>Frequently asked questions</h2> with each question as an <h3> followed by its answer.
 - Cite findings as [F#] (for several: [F1][F4]) immediately after the sentence. Do not add a sources list; it is added automatically.
 - Where findings conflict, say that sources differ and give both figures.

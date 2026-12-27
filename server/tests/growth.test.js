@@ -151,7 +151,7 @@ before(async () => {
     tokens[role] = signToken(users[role]);
   }
   await SiteSettings.getSingleton();
-  await AIProvider.create([{ key: 'openverse', enabled: false }, { key: 'wikimedia', enabled: false }, { key: 'nasa', enabled: false }]);
+  await AIProvider.create([{ key: 'openverse', enabled: false }, { key: 'wikimedia', enabled: false }, { key: 'wikipedia', enabled: false }, { key: 'nasa', enabled: false }]);
   // Free providers: Groq writes, Tavily searches.
   await request(app).put('/api/admin/ai/providers/groq').set(as('admin')).send({ apiKey: KEYS.groq }).expect(200);
   await request(app).put('/api/admin/ai/providers/groq').set(as('admin')).send({ model: 'llama-test' }).expect(200);

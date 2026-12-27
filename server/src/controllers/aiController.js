@@ -7,6 +7,7 @@ import { logActivity } from '../services/activityService.js';
 import { clearHealth, healthView } from '../services/ai/health.js';
 import { fitsRole, getActiveProvider, providerChain } from '../services/ai/providerService.js';
 import { JobStartError, startAiJob } from '../services/ai/jobService.js';
+import { usageSummary } from '../services/ai/usage.js';
 import { env } from '../config/env.js';
 import { encryptSecret } from '../utils/crypto.js';
 import { plainText } from '../utils/content.js';
@@ -333,4 +334,36 @@ export const retryJob = asyncHandler(async (req, res) => {
   await job.save();
   await logActivity(req, 'ai.job_retry', { entityType: 'ResearchJob', entityId: job._id, summary: `Retried AI job: ${job.input.topic}` });
   res.json({ item: job });
+});
+
+// ---------- AI usage and cost (admin) ----------
+const USAGE_DAYS = [1, 7, 30, 90];
+
+export const getUsage = asyncHandler(async (req, res) => {
+  const days = USAGE_DAYS.includes(Number(req.query.days)) ? Number(req.query.days) : 7;
+  const now = new Date();
+  const summary = await usageSummary(new Date(now.getTime() - days * 86400000), now);
+  const docs = await AIProvider.find({}, 'key pricing').lean();
+  // Every text provider, so prices can be entered before it is used.
+  const prices = SUPPORTED.filter((k) => PROVIDER_INFO[k].kind !== 'image').map((k) => {
+    const p = docs.find((d) => d.key === k)?.pricing || {};
+    return { key: k, name: PROVIDER_INFO[k].name, free: PROVIDER_INFO[k].free || '', searchOnly: Boolean(PROVIDER_INFO[k].searchOnly), inputPerM: p.inputPerM ?? null, outputPerM: p.outputPerM ?? null, perSearch: p.perSearch ?? null };
+  });
+  res.json({ days, ...summary, prices });
+});
+
+const price = z.union([z.number().min(0).max(10000), z.null()]).optional();
+export const pricingSchema = z.object({ inputPerM: price, outputPerM: price, perSearch: price });
+
+export const updatePricing = asyncHandler(async (req, res) => {
+  const { key } = req.params;
+  assertProvider(key);
+  if (PROVIDER_INFO[key].kind === 'image') throw badRequest('Photo sources are free and have no prices.');
+  const doc = (await AIProvider.findOne({ key })) || new AIProvider({ key, isDefault: key === 'gemini' });
+  for (const f of ['inputPerM', 'outputPerM', 'perSearch']) if (req.body[f] !== undefined) doc.set(`pricing.${f}`, req.body[f]);
+  await doc.save();
+  const p = doc.pricing;
+  const show = (v) => (typeof v === 'number' ? `$${v}` : 'not set');
+  await logActivity(req, 'ai.provider_update', { entityType: 'AIProvider', entityId: doc._id, summary: `${PROVIDER_INFO[key].name}: prices ${show(p.inputPerM)} in / ${show(p.outputPerM)} out per 1M tokens, ${show(p.perSearch)} per search` });
+  res.json({ key, inputPerM: p.inputPerM ?? null, outputPerM: p.outputPerM ?? null, perSearch: p.perSearch ?? null });
 });

@@ -8,6 +8,7 @@ import { errorHandler, notFoundHandler } from './middleware/error.js';
 import { apiLimiter } from './middleware/rateLimit.js';
 import routes from './routes/index.js';
 import { SiteSettings } from './models/index.js';
+import './services/ai/usage.js'; // counts AI tokens and searches
 import seoRoutes, { clientRouter } from './routes/seo.js';
 
 export function createApp() {

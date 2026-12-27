@@ -29,7 +29,15 @@ type Overview = {
   providers: { writer: string[]; research: string[]; images: string[] };
   stats: { today: { views: number; reads: number }; week: { views: number; reads: number; readRate: number }; top: { title: string; views: number; reads: number } | null };
   running: { id: string; topic: string; status: string; createdAt: string }[];
+  ai: { day: UsageTotal; month: UsageTotal; providers: { name: string; calls: number; promptTokens: number; outputTokens: number; costUsd: number | null; freePlan: boolean }[] };
+  summary: { time: string; on: boolean; canChange: boolean };
 };
+type UsageTotal = { calls: number; promptTokens: number; outputTokens: number; searches: number; costUsd: number; unpriced: string[] };
+
+const tokens = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(n >= 1e4 ? 0 : 1)}k` : String(n));
+const usd = (n: number) => (n === 0 ? '$0' : n < 0.01 ? '<$0.01' : `$${n.toFixed(2)}`);
+const usageText = (u: UsageTotal) =>
+  u.calls ? `${u.calls} calls · ${tokens(u.promptTokens)} in / ${tokens(u.outputTokens)} out${u.searches ? ` · ${u.searches} searches` : ''} · ≈${usd(u.costUsd)}${u.unpriced.length ? ' + unpriced' : ''}` : 'No AI calls';
 type Tab = 'home' | 'pending' | 'recent' | 'site';
 
 const SDK = 'https://telegram.org/js/telegram-web-app.js';
@@ -208,6 +216,20 @@ export default function TelegramAppPage() {
     }
   };
 
+  const saveSummary = async (body: { time?: string; on?: boolean }) => {
+    if (!overview) return;
+    setBusy('summary');
+    try {
+      const r = await api<Overview['summary']>('PUT', '/summary', body);
+      setOverview({ ...overview, summary: r });
+      flash(r.on ? `Daily summary at ${r.time}.` : 'Daily summary is off.');
+    } catch (err) {
+      fail(err);
+    } finally {
+      setBusy('');
+    }
+  };
+
   const open = (url: string) => {
     if (tg?.openLink) tg.openLink(url);
     else window.open(url, '_blank', 'noopener');
@@ -315,6 +337,50 @@ export default function TelegramAppPage() {
                 <p className={`mt-2 text-xs ${hint}`}>
                   Read rate {Math.round(overview.stats.week.readRate * 100)}%{overview.stats.top ? ` · Top: ${overview.stats.top.title}` : ''}
                 </p>
+              </section>
+
+              <section className={`${card} text-sm`}>
+                <div className="mb-1 font-semibold">AI usage and cost</div>
+                <div>
+                  <span className={hint}>Last 24 hours:</span> {usageText(overview.ai.day)}
+                </div>
+                <div>
+                  <span className={hint}>Last 30 days:</span> {usageText(overview.ai.month)}
+                </div>
+                {overview.ai.providers.length > 0 && (
+                  <ul className={`mt-2 space-y-0.5 text-xs ${hint}`}>
+                    {overview.ai.providers.map((p) => (
+                      <li key={p.name}>
+                        {p.name}: {p.calls} calls, {tokens(p.promptTokens)} in / {tokens(p.outputTokens)} out · {p.costUsd === null ? 'price not set' : `${usd(p.costUsd)}${p.freePlan ? ' (free plan)' : ''}`}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className={`mt-2 text-xs ${hint}`}>Estimate from the prices in the admin → AI Usage. Your provider's billing page has the exact amount.</p>
+              </section>
+
+              <section className={`${card} text-sm`}>
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="font-semibold">Daily summary</div>
+                    <div className={`text-xs ${hint}`}>{overview.summary.on ? `Every day at ${overview.summary.time} (${overview.autopilot.timezone})` : 'Off'}</div>
+                  </div>
+                  {overview.summary.canChange && (
+                    <button type="button" className={secondary} disabled={busy === 'summary'} onClick={() => saveSummary({ on: !overview.summary.on })}>
+                      {overview.summary.on ? 'Turn off' : 'Turn on'}
+                    </button>
+                  )}
+                </div>
+                {overview.summary.canChange && (
+                  <input
+                    type="time"
+                    className="mt-2 w-full rounded-lg border border-[var(--tg-theme-hint-color,#ccc)]/40 bg-[var(--tg-theme-bg-color,#fff)] px-3 py-2 text-[var(--tg-theme-text-color,#111)]"
+                    defaultValue={overview.summary.time}
+                    key={overview.summary.time}
+                    disabled={busy === 'summary'}
+                    onBlur={(e) => e.target.value && e.target.value !== overview.summary.time && saveSummary({ time: e.target.value })}
+                  />
+                )}
               </section>
 
               <section className={`${card} text-sm`}>

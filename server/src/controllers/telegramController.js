@@ -7,7 +7,7 @@ import { encryptSecret } from '../utils/crypto.js';
 import { asyncHandler, badRequest, notFound } from '../utils/http.js';
 import { tgEscape } from '../integrations/telegram.js';
 
-const NOTIFY_KEYS = ['started', 'held', 'review', 'submitted', 'published', 'failed', 'problems', 'system', 'dailySummary'];
+const NOTIFY_KEYS = ['started', 'held', 'review', 'submitted', 'published', 'failed', 'problems', 'system', 'checkup', 'dailySummary'];
 
 async function view() {
   const doc = await TelegramBot.getSingleton();
@@ -81,7 +81,10 @@ export const updateTelegram = asyncHandler(async (req, res) => {
     for (const k of NOTIFY_KEYS) if (b.notify[k] !== undefined) doc.notify[k] = b.notify[k];
     changes.push('notifications updated');
   }
-  if (b.summaryTime) doc.summaryTime = b.summaryTime;
+  if (b.summaryTime) {
+    doc.summaryTime = b.summaryTime;
+    doc.summaryTimeChosen = true;
+  }
   await doc.save();
   if (b.token) await setBotPhoto(b.token, { force: true }); // the site icon as the bot's photo
   if (changes.length) await logActivity(req, 'telegram.update', { summary: `Telegram: ${changes.join(', ')}` });

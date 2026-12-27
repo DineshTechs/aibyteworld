@@ -467,6 +467,58 @@ test('photo search: old scans, film pictures and loose matches are skipped', asy
   assert.equal(photoFits({ open: false, alt: 'Vintage movie poster', credit: {} }, 'cinema'), false, 'unsuitable everywhere');
 });
 
+test('photo search: open-library photos must match most of the search, best match first', async () => {
+  const { photoFits, photoMatch } = await import('../src/services/images/imageService.js');
+  const open = (title, keywords = '') => ({ open: true, alt: '', keywords, credit: { title } });
+  const award = open("Col. Grosskruger presented a Commander's Award for Civilian Service to Beth Myers, Small Business Office");
+  assert.equal(photoFits(award, 'small business owner laptop'), false, 'one shared word is not enough');
+  assert.equal(photoFits(open('Morro do Pão de Açúcar', 'travel data'), 'airline data breach'), false, 'a landmark is not a data breach');
+  assert.equal(photoFits(open('Mountain road at sunset', 'car'), 'electric car mountain road'), true, 'unless the search asks for it');
+  assert.ok(photoMatch(open('Laptop with code on screen', 'developer'), 'developer laptop code') > photoMatch(open('Laptop on a table'), 'developer laptop code'));
+});
+
+test('SEO text: titles are shortened at natural breaks, never mid-phrase; descriptions come from the post', async () => {
+  const { smartTitle, smartDescription, descriptionFromText, looksCut } = await import('../src/utils/seoText.js');
+  assert.equal(smartTitle('Ryanair Data Breach: What Happened and How to Protect Your Travel Info'), 'Ryanair Data Breach: What Happened');
+  assert.equal(smartTitle('Ethereum Staking Exit Queue at 1.43 Million ETH – Guide for Validators'), 'Ethereum Staking Exit Queue at 1.43 Million ETH');
+  assert.equal(smartTitle('AI for Small Business: A Practical Guide to Scaling'), 'AI for Small Business: A Practical Guide to Scaling');
+  assert.ok(smartTitle('A '.repeat(10) + 'very long title without any breaks that goes on and on for the reader').length <= 60);
+  assert.equal(looksCut('Ryanair Data Breach: What Happened and How to Protect Your'), true);
+  assert.equal(looksCut('Ethereum Staking Exit Queue – Guide for'), true);
+  assert.equal(looksCut('AI for Small Business'), false);
+  const d = smartDescription('word '.repeat(60));
+  assert.ok(d.length <= 155 && d.endsWith('…'));
+  assert.equal(descriptionFromText('Staking is popular. The Ethereum staking exit queue reached 1.43 million ETH, a record. Validators face long waits.', 'Ethereum staking exit queue'), 'The Ethereum staking exit queue reached 1.43 million ETH, a record. Validators face long waits.');
+  assert.equal(descriptionFromText('Nothing relevant here at all, sadly.', 'quantum'), '');
+});
+
+test('post checkup: finds SEO problems and prepares only safe fixes', async () => {
+  const { auditPost, tidyHtmlSpacing, fillMissingAlt, scoreOf } = await import('../src/services/seo/postCheckup.js');
+  assert.equal(tidyHtmlSpacing('<p>It grew 40% .</p><pre>a ; b</pre>'), '<p>It grew 40%.</p><pre>a ; b</pre>');
+  assert.equal(fillMissingAlt('<h2>Charging</h2><img src="/a.jpg"><img src="/b.jpg" alt="Kept">', 'T').html, '<h2>Charging</h2><img alt="Charging" src="/a.jpg"><img src="/b.jpg" alt="Kept">');
+  const post = {
+    title: 'Ryanair Data Breach: What Happened and How to Protect Your Travel Info',
+    content: '<p>Half a million passengers had details exposed [1] .</p><h2>What leaked</h2><p>The Ryanair data breach exposed names and emails of about 500,000 travellers, the airline said.</p><img src="/x.jpg">',
+    excerpt: 'Half a million passengers [1]',
+    featuredImage: { url: '/c.jpg', alt: '' },
+    categories: [],
+    seo: { title: 'Ryanair Data Breach: What Happened and How to Protect Your', description: 'Whether you fly a lot or not.', focusKeyword: 'Ryanair data breach', faq: [] },
+    publishedAt: new Date(),
+  };
+  const { issues, fixes } = auditPost(post);
+  const codes = issues.map((i) => i.code);
+  for (const c of ['seo_title_cut', 'meta_description', 'spacing', 'image_alt', 'excerpt', 'cover_alt', 'thin', 'internal_links', 'category', 'headings']) assert.ok(codes.includes(c), c);
+  assert.equal(fixes['seo.title'], 'Ryanair Data Breach: What Happened');
+  assert.match(fixes['seo.description'], /^The Ryanair data breach exposed/);
+  assert.equal(fixes.excerpt, 'Half a million passengers');
+  assert.equal(fixes['featuredImage.alt'], post.title.slice(0, 125));
+  assert.match(fixes.content, /exposed \[1\]\.<\/p>/);
+  assert.equal(issues.find((i) => i.code === 'thin').fix, 'refresh', 'rewriting waits for a refresh');
+  assert.ok(scoreOf(issues) < scoreOf(issues, new Set(codes)));
+  const clean = auditPost({ ...post, seo: { ...post.seo, title: 'Ryanair Data Breach: What Happened', description: 'The Ryanair data breach exposed names and emails of about 500,000 travellers. Here is what leaked and how to protect your accounts today.' } });
+  assert.ok(!clean.issues.some((i) => ['seo_title_cut', 'meta_description'].includes(i.code)));
+});
+
 test('post previews leave out citation numbers; old previews are cleaned once', async () => {
   const { excerptFrom } = await import('../src/utils/content.js');
   const { cleanExcerpts } = await import('../src/scripts/migrations.js');

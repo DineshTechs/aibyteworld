@@ -4,7 +4,7 @@ import * as ollama from './ollama.js';
 import { cerebras, groq, mistral, nous, openrouter } from './openaiCompatible.js';
 import * as openai from './openai.js';
 import * as tavily from '../search/tavily.js';
-import { nasa, openverse, pexels, pixabay, unsplash, wikimedia } from '../images/stock.js';
+import { nasa, openverse, pexels, pixabay, unsplash, wikimedia, wikipedia } from '../images/stock.js';
 
 // Registry of AI providers. LLM adapters expose listModels, generate and
 // testConnection; generate({ webSearch: true }) returns citations normalised to
@@ -27,6 +27,7 @@ export const ADAPTERS = {
   pixabay,
   openverse,
   wikimedia,
+  wikipedia,
   nasa,
 };
 
@@ -110,6 +111,17 @@ export const PROVIDER_INFO = {
     keyUrl: 'https://commons.wikimedia.org',
     envVar: '',
   },
+  wikipedia: {
+    kind: 'image',
+    imageType: 'stock',
+    name: 'Wikipedia topic photos (free, no key)',
+    description: 'The main photo of matching Wikipedia articles: useful for posts about a named company, product, mission or place that stock libraries do not have. Freely licensed photos only (no logos), credited with author and licence. No API key needed.',
+    modelless: true,
+    keyless: true,
+    free: 'Free, no key',
+    keyUrl: 'https://en.wikipedia.org',
+    envVar: '',
+  },
   nasa: {
     kind: 'image',
     imageType: 'stock',
@@ -129,7 +141,7 @@ export const PROVIDER_KEYS_SUPPORTED = Object.keys(ADAPTERS);
 // Default fallback order: paid/primary first, free last.
 export const DEFAULT_RESEARCH_ORDER = ['gemini', 'openai', 'anthropic', 'tavily'];
 export const DEFAULT_WRITER_ORDER = ['gemini', 'openai', 'anthropic', 'nous', 'groq', 'cerebras', 'mistral', 'openrouter', 'ollama'];
-export const DEFAULT_IMAGE_ORDER = ['openverse', 'unsplash', 'pexels', 'wikimedia', 'pixabay', 'nasa'];
+export const DEFAULT_IMAGE_ORDER = ['openverse', 'unsplash', 'pexels', 'wikimedia', 'pixabay', 'wikipedia', 'nasa'];
 export const IMAGE_KEYS = DEFAULT_IMAGE_ORDER;
 
 // Rough quality ranking used when "best quality first" is on. Frontier
@@ -137,7 +149,7 @@ export const IMAGE_KEYS = DEFAULT_IMAGE_ORDER;
 // Ties keep the admin's order.
 const FRONTIER = new Set(['gemini', 'openai', 'anthropic']);
 // Openverse first (owner's choice), then the key-based libraries.
-const IMAGE_SCORES = { openverse: 75, unsplash: 70, pexels: 68, wikimedia: 66, pixabay: 62, nasa: 50 };
+const IMAGE_SCORES = { openverse: 75, unsplash: 70, pexels: 68, wikimedia: 66, pixabay: 62, wikipedia: 58, nasa: 50 };
 export function qualityScore(key, model = '') {
   if (IMAGE_SCORES[key]) return IMAGE_SCORES[key];
   if (key === 'tavily') return 50;
@@ -157,8 +169,44 @@ export function qualityScore(key, model = '') {
 }
 export const qualityLabel = (score) => (score >= 80 ? 'Top quality' : score >= 60 ? 'Good' : 'Basic');
 
+// Every AI call (writing) and web search goes through getAdapter, so usage
+// (tokens in and out, searches) is counted here for the AI Usage page and
+// Telegram. The counter is set by services/ai/usage.js; counting never
+// breaks or slows a call.
+let usageRecorder = null;
+export function onAiUsage(fn) {
+  usageRecorder = fn;
+}
+const record = (entry) => {
+  try {
+    usageRecorder?.(entry);
+  } catch {
+    /* counting must never break a call */
+  }
+};
+const wrapped = new Map();
+
 export function getAdapter(key) {
   const adapter = ADAPTERS[key];
   if (!adapter) throw new Error(`AI provider "${key}" is not supported`);
-  return adapter;
+  if (PROVIDER_INFO[key]?.kind === 'image') return adapter; // free photo sources: nothing to count
+  if (!wrapped.has(key)) {
+    const w = { ...adapter };
+    if (adapter.generate) {
+      w.generate = async (opts) => {
+        const r = await adapter.generate(opts);
+        record({ provider: key, model: opts?.model || '', promptTokens: r?.usage?.promptTokens || 0, outputTokens: r?.usage?.outputTokens || 0, searches: r?.grounding?.queries?.length || 0 });
+        return r;
+      };
+    }
+    if (adapter.search) {
+      w.search = async (opts) => {
+        const r = await adapter.search(opts);
+        record({ provider: key, model: '', promptTokens: 0, outputTokens: 0, searches: 1 });
+        return r;
+      };
+    }
+    wrapped.set(key, w);
+  }
+  return wrapped.get(key);
 }
