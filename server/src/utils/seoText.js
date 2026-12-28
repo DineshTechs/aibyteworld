@@ -91,7 +91,11 @@ export function repairTitle(title, others = [], max = 60) {
   const mine = words(t);
   for (const o of full) {
     const theirs = words(o);
-    if (theirs.length > mine.length && mine.every((w, i) => bare(w) === bare(theirs[i])) && !/^[:|–—-]/.test(theirs[mine.length])) return { cut: true, fix: fromFull() };
+    // The start of a full title, unless it stops at a natural break (": ", ", ", "and", "for"…),
+    // which is how smartTitle shortens titles too.
+    const next = theirs[mine.length];
+    const clean = /[:,;]$/.test(theirs[mine.length - 1] || '') || /^[:|–—-]/.test(next || '') || ['and', '&', 'or', 'with', 'for', 'to'].includes(bare(next) || next);
+    if (theirs.length > mine.length && mine.every((w, i) => bare(w) === bare(theirs[i])) && !clean) return { cut: true, fix: fromFull() };
   }
   if (t.length >= 45) {
     for (const o of full) {
