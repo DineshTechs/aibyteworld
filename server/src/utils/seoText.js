@@ -3,7 +3,7 @@
 
 // Words a cut title or description must not end on.
 const DANGLING = new Set(
-  'a an the and or but nor of for to in on at by with from into onto about as is are was be your our my their its this that these those how what why when which who vs versus than then if so via per across over under after before during between without within &'.split(' '),
+  'a an the and or but nor of for to in on at by with from into onto about as is are was be your our my their its this that these those how what why when which who vs versus than then if so via per across over under after before during between without within using including like &'.split(' '),
 );
 
 const tidy = (s) =>
@@ -25,13 +25,15 @@ function dropDangling(s) {
  */
 export function smartTitle(text, max = 60) {
   const s = tidy(text);
-  if (s.length <= max) return s;
-  const min = Math.min(30, Math.floor(max / 2));
+  // A few characters over is fine: Google shows what fits, and a whole title
+  // beats one cut short ("…Protect Your Connected").
+  if (s.length <= max + 5) return s;
   // Strong breaks first, then joining words ("What Happened and How to…" → "What Happened").
-  for (const group of [[' | ', ' – ', ' — ', ' - ', ': '], [', ', '; '], [' and ', ' & ', ' or ', ' with ', ' for ', ' to ']]) {
+  for (const [group, min] of [[[' | ', ' – ', ' — ', ' - ', ': '], 20], [[', ', '; '], 30], [[' and ', ' & ', ' or ', ' with ', ' for ', ' to '], 30]]) {
     const i = Math.max(...group.map((sep) => s.lastIndexOf(sep, max)));
     if (i >= min) return dropDangling(s.slice(0, i));
   }
+  if (s.length <= max + 15) return s; // no clean break: keep it whole
   return dropDangling(s.slice(0, max + 1).replace(/\s+\S*$/, ''));
 }
 
@@ -64,10 +66,46 @@ export function descriptionFromText(text, keyword, max = 158) {
   return out;
 }
 
-/** True when a title looks cut mid-phrase (ends on "for", "your", a dash...). */
-export const looksCut = (title) => {
+const words = (s) => tidy(s).replace(/[‐-―]/g, '-').split(' ');
+const bare = (w) => String(w || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+/**
+ * Whether a search title looks cut mid-phrase, and the repaired title.
+ * `others` are the post's full titles (headline, social title).
+ *  - It ends on "for", "your", "and", a dash…: repaired from the full titles.
+ *  - It is the start of a full title ("…Guide for" / "…Guide for Validators"): the full title, shortened cleanly.
+ *  - Its last word ends a full title but one word ("…Lessons from Gateway" / "…Gateway Breaches"):
+ *    that word is added back.
+ * Returns { cut: false } when the title looks whole.
+ */
+export function repairTitle(title, others = [], max = 60) {
   const t = tidy(title);
-  return Boolean(t) && dropDangling(t) !== t.replace(/[\s,;:–—\-|&]+$/u, '').trim();
-};
+  if (!t) return { cut: false };
+  const full = others.filter(Boolean).map(tidy);
+  const whole = full.filter((o) => o.toLowerCase() !== t.toLowerCase() && !repairTitle(o, [], max).cut);
+  const fromFull = () => {
+    const pick = whole.find((o) => o.length <= max + 5) || whole[0];
+    return pick ? smartTitle(pick, max) : smartTitle(dropDangling(t), max);
+  };
+  if (dropDangling(t) !== t.replace(/[\s,;:–—\-|&]+$/u, '').trim()) return { cut: true, fix: fromFull() };
+  const mine = words(t);
+  for (const o of full) {
+    const theirs = words(o);
+    if (theirs.length > mine.length && mine.every((w, i) => bare(w) === bare(theirs[i])) && !/^[:|–—-]/.test(theirs[mine.length])) return { cut: true, fix: fromFull() };
+  }
+  if (t.length >= 45) {
+    for (const o of full) {
+      const theirs = words(o);
+      const prev = theirs.at(-2);
+      if (theirs.length >= 2 && bare(prev) === bare(mine.at(-1)) && bare(prev).length > 2 && !/[,:;|–—-]$/.test(prev) && bare(theirs.at(-1)).length > 3 && !mine.some((w) => bare(w) === bare(theirs.at(-1))) && `${t} ${theirs.at(-1)}`.length <= max + 12) {
+        return { cut: true, fix: `${t} ${theirs.at(-1)}` };
+      }
+    }
+  }
+  return { cut: false };
+}
+
+/** True when a title looks cut mid-phrase (see repairTitle). */
+export const looksCut = (title, others = []) => repairTitle(title, others).cut;
 
 export const tidySpacing = tidy;

@@ -487,6 +487,13 @@ test('SEO text: titles are shortened at natural breaks, never mid-phrase; descri
   assert.equal(looksCut('Ryanair Data Breach: What Happened and How to Protect Your'), true);
   assert.equal(looksCut('Ethereum Staking Exit Queue – Guide for'), true);
   assert.equal(looksCut('AI for Small Business'), false);
+  const { repairTitle } = await import('../src/utils/seoText.js');
+  assert.deepEqual(repairTitle('Smart Home Security Checklist: Protect Your Connected', ['The Essential Smart Home Security Checklist for Connected Devices']), { cut: true, fix: 'Smart Home Security Checklist: Protect Your Connected Devices' });
+  assert.deepEqual(repairTitle('Ethereum Risk Assessment: A Guide to S&P Ratings and', ['Understanding Ethereum Risk Assessment: An Institutional Guide']), { cut: true, fix: 'Understanding Ethereum Risk Assessment: An Institutional Guide' });
+  assert.equal(repairTitle('How to Future-Proof Your Tech Setup for Long-Term', ['How to Future-Proof Your Tech Setup for Long-Term Performance']).fix, 'How to Future-Proof Your Tech Setup for Long-Term Performance');
+  assert.equal(repairTitle('ISRO Gaganyaan Mission: Engineering Safe Crew Splashdowns', ['How ISRO is Engineering Safe Splashdowns for the Gaganyaan Mission']).cut, false);
+  assert.equal(repairTitle('AI-Assisted Data Breach: How to Protect Your Personal Data', ['Protecting Your Data After an AI-Assisted Data Breach']).cut, false);
+  assert.equal(smartTitle('Smart Home Security Checklist: Protect Your Connected Devices'), 'Smart Home Security Checklist: Protect Your Connected Devices', 'a few characters over 60 stays whole');
   const d = smartDescription('word '.repeat(60));
   assert.ok(d.length <= 155 && d.endsWith('…'));
   assert.equal(descriptionFromText('Staking is popular. The Ethereum staking exit queue reached 1.43 million ETH, a record. Validators face long waits.', 'Ethereum staking exit queue'), 'The Ethereum staking exit queue reached 1.43 million ETH, a record. Validators face long waits.');
@@ -516,6 +523,12 @@ test('post checkup: finds SEO problems and prepares only safe fixes', async () =
   assert.match(fixes.content, /exposed \[1\]\.<\/p>/);
   assert.equal(issues.find((i) => i.code === 'thin').fix, 'refresh', 'rewriting waits for a refresh');
   assert.ok(scoreOf(issues) < scoreOf(issues, new Set(codes)));
+  const { coverInfo } = await import('../src/services/seo/postCheckup.js');
+  const award = { url: '/c.jpg', alt: 'x', credit: '<a href="https://www.flickr.com/photos/1/2">"Col. Grosskruger presented a Commander\'s Award to Beth Myers, Small Business Office"</a> by JaxStrong, <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a>' };
+  assert.equal(coverInfo(award).open, true);
+  assert.ok(auditPost({ ...post, featuredImage: award, seo: { ...post.seo, focusKeyword: 'AI for small business' }, title: 'AI for Small Business Success' }).issues.some((i) => i.code === 'cover_off_topic'));
+  const nd = { ...award, credit: '<a href="https://www.flickr.com/x">"IBM Debuts Analytics"</a> by IBM, <a href="https://creativecommons.org/licenses/by-nd/2.0/">CC BY-ND 2.0</a>' };
+  assert.ok(auditPost({ ...post, featuredImage: nd }).issues.some((i) => i.code === 'cover_licence'));
   const clean = auditPost({ ...post, seo: { ...post.seo, title: 'Ryanair Data Breach: What Happened', description: 'The Ryanair data breach exposed names and emails of about 500,000 travellers. Here is what leaked and how to protect your accounts today.' } });
   assert.ok(!clean.issues.some((i) => ['seo_title_cut', 'meta_description'].includes(i.code)));
 });

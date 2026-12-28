@@ -1707,7 +1707,7 @@ test('Telegram: link a chat, notifications with Publish/Reject buttons, only the
   const checked = await request(app).post(`/api/admin/checkups/${ck._id}`).set(as('editor')).send({ fix: true }).expect(200);
   assert.ok(checked.body.item.fixed >= 3, JSON.stringify(checked.body.item.issues));
   const ckAfter = await Article.findById(ck._id);
-  assert.equal(ckAfter.seo.title, 'Checkup post: What Happened');
+  assert.equal(ckAfter.seo.title, 'Checkup post: What Happened and How to Protect Your Travel Info', 'the whole post title fits (up to 65 characters)');
   assert.match(ckAfter.seo.description, /checkup topic matters/);
   assert.match(ckAfter.content, /exposed \[1\]\.<\/p>/);
   assert.ok(ckAfter.history.some((h) => /Post checkup/.test(h.note || '')));
@@ -1720,9 +1720,9 @@ test('Telegram: link a chat, notifications with Publish/Reject buttons, only the
   await SiteSettings.updateOne({ key: 'site' }, { $set: { 'autopilot.checkup.lastRunDay': '' } });
   sim.telegram = [];
   const tick = await checkupTick(new Date(), { notify: bot.notifyCheckups });
-  assert.equal(tick.checked, 2);
+  assert.ok(tick.checked >= 2, 'catching up: more than the daily number while some posts were never checked');
   assert.equal(tick.fixed, 0, 'report only when automatic fixes are off');
-  assert.match(sent(/Post checkups/)[0].text, /2 post\(s\) checked/);
+  assert.match(sent(/Post checkups/)[0].text, /\d+ post\(s\) checked/);
   assert.equal(await checkupTick(new Date()), null, 'once a day');
   await say(95, '/checkup');
   assert.ok(sim.telegram.some((m) => /Post checkups|Checked/.test(m.text || '')));

@@ -1,11 +1,12 @@
 import { logger } from '../../config/logger.js';
 import { Article, SiteSettings } from '../../models/index.js';
 import { excerptFrom, htmlToText, sanitizeArticleHtml, withoutCitationMarks } from '../../utils/content.js';
-import { descriptionFromText, looksCut, smartDescription, smartTitle, tidySpacing } from '../../utils/seoText.js';
+import { descriptionFromText, looksCut, repairTitle, smartDescription, smartTitle, tidySpacing } from '../../utils/seoText.js';
 import { extractFaq, readability } from '../../utils/writingQuality.js';
 import { logActivity } from '../activityService.js';
 import { guessCategories } from '../categories.js';
 import { replaceArticleCover, SpinError } from '../images/coverSpin.js';
+import { photoMatch } from '../images/imageService.js';
 import { afterUpdate } from '../publishHooks.js';
 import { countInternalLinks, linkNewContent } from './internalLinks.js';
 
@@ -20,6 +21,7 @@ import { countInternalLinks, linkNewContent } from './internalLinks.js';
 // Posts as the way to fix them, where the new version waits for approval.
 // These are guidelines; no checkup can promise rankings.
 
+const SPIN_CODES = ['cover_missing', 'cover_licence', 'cover_off_topic']; // fixed by finding a new cover
 const SEVERITY_COST = { high: 15, medium: 7, low: 3 };
 const DAY = 86400000;
 const YEAR_RE = /\b(20[12]\d)\b/g;
@@ -49,6 +51,20 @@ export function fillMissingAlt(html, title) {
   return { html: out, count };
 }
 
+// What the saved photo credit says: its title (in quotes), licence, and
+// whether it came from an open library (Flickr, Wikimedia Commons...).
+export function coverInfo(img) {
+  const text = htmlToText(img?.credit || '');
+  const title = (text.match(/"([^"]{3,200})"/) || [])[1] || '';
+  const licence = (text.match(/\b(CC[\s-]?BY[\w\s.-]*?\d\.\d|CC0|Public domain)\b/i) || [])[1] || '';
+  return {
+    title,
+    licence,
+    open: /flickr\.com|wikimedia\.org|wikipedia\.org|openverse|stocksnap|rawpixel/i.test(img?.credit || '') || /\bCC\b|CC0|CC BY/.test(text),
+    noDerivatives: /\bnd\b|by-nd|NoDerivs/i.test(`${licence} ${img?.credit || ''}`),
+  };
+}
+
 /**
  * Checks one post. Returns { score, issues, fixes } where fixes are the
  * changes that can be made safely without rewriting ($set fields), and each
@@ -69,16 +85,19 @@ export function auditPost(a, { now = new Date() } = {}) {
   if (!seoTitle) {
     set['seo.title'] = smartTitle(a.title, 60);
     add('seo_title_missing', 'high', 'No search title; one was made from the post title.', 'auto');
-  } else if (looksCut(seoTitle) || seoTitle.length > 60) {
-    const better = looksCut(seoTitle) && !looksCut(smartTitle(a.title, 60)) ? smartTitle(a.title, 60) : smartTitle(seoTitle, 60);
-    if (better && better !== seoTitle && !looksCut(better)) {
-      set['seo.title'] = better;
-      add('seo_title_cut', 'high', `The search title "${seoTitle}" was cut mid-phrase or too long; now "${better}".`, 'auto');
-    } else add('seo_title_cut', 'medium', `The search title "${seoTitle}" looks cut off. Write a complete title of up to 60 characters.`);
+  } else {
+    const repaired = repairTitle(seoTitle, [a.seo?.ogTitle, a.title]);
+    if (repaired.cut || seoTitle.length > 65) {
+      const better = repaired.cut ? repaired.fix : smartTitle(seoTitle, 60);
+      if (better && better !== seoTitle && !looksCut(better)) {
+        set['seo.title'] = better;
+        add('seo_title_cut', 'high', `The search title "${seoTitle}" was cut mid-phrase or too long; now "${better}".`, 'auto');
+      } else add('seo_title_cut', 'medium', `The search title "${seoTitle}" looks cut off. Write a complete title of up to 60 characters.`);
+    }
   }
   const finalTitle = set['seo.title'] || seoTitle;
   if (kw && !finalTitle.toLowerCase().includes(kwl) && !a.title.toLowerCase().includes(kwl)) add('keyword_title', 'low', `The focus keyword "${kw}" is not in the title.`);
-  if (a.seo?.ogTitle && looksCut(a.seo.ogTitle)) {
+  if (a.seo?.ogTitle && looksCut(a.seo.ogTitle, [a.title])) {
     set['seo.ogTitle'] = smartTitle(a.title, 70);
     add('og_title_cut', 'low', 'The social title was cut mid-phrase; fixed.', 'auto');
   }
@@ -118,7 +137,12 @@ export function auditPost(a, { now = new Date() } = {}) {
   }
 
   // Images
+  const cover = coverInfo(a.featuredImage);
   if (!a.featuredImage?.url) add('cover_missing', 'high', 'No cover photo (needed for Google Discover and social shares).', 'auto');
+  else if (cover.noDerivatives) add('cover_licence', 'high', `The cover photo's licence (${cover.licence}) does not allow changes, but photos are resized and cropped. A new photo is found.`, 'auto');
+  else if (cover.open && cover.title && photoMatch({ open: true, alt: '', keywords: '', credit: { title: cover.title } }, `${kw || a.title}`) === 0 && photoMatch({ open: true, alt: '', keywords: '', credit: { title: cover.title } }, a.title) === 0) {
+    add('cover_off_topic', 'medium', `The cover photo ("${cover.title.slice(0, 80)}") does not seem to match the post. A better one is searched for; the current one stays if none is found.`, 'auto');
+  }
   else if (!a.featuredImage.alt) {
     set['featuredImage.alt'] = String(a.title).slice(0, 125);
     add('cover_alt', 'medium', 'The cover photo had no alt text; the title was used.', 'auto');
@@ -188,19 +212,21 @@ export async function checkupPost(articleId, { autoFix = true, user = null, now 
         { $set: set, $push: { history: { action: 'updated', at: now, note: `Post checkup: ${issues.filter((i) => i.fix === 'auto').map((i) => i.code).join(', ')}`.slice(0, 300) } } },
       );
       if (res.modifiedCount === 1) {
-        for (const i of issues) if (i.fix === 'auto' && i.code !== 'cover_missing' && (i.code !== 'category' || set.categories)) fixed.push(i.code);
+        for (const i of issues) if (i.fix === 'auto' && !SPIN_CODES.includes(i.code) && (i.code !== 'category' || set.categories)) fixed.push(i.code);
         if (a.status === 'published') afterUpdate(a._id);
       }
     }
-    // A missing cover photo: find one (the same search as the Spin button).
-    if (issues.some((i) => i.code === 'cover_missing')) {
+    // A missing, unsuitable or wrongly licensed cover: find another (the same search as the Spin button).
+    const coverIssue = issues.find((i) => SPIN_CODES.includes(i.code));
+    if (coverIssue) {
       try {
         const runAs = (await SiteSettings.getSingleton()).autopilot?.runAs || a.author;
         await replaceArticleCover(a._id, user || { _id: runAs, name: 'Autopilot' }, { via: 'Post checkup' });
-        fixed.push('cover_missing');
+        fixed.push(coverIssue.code);
       } catch (err) {
         if (!(err instanceof SpinError)) throw err;
-        issues.find((i) => i.code === 'cover_missing').message += ` No photo found: ${err.message.slice(0, 120)}`;
+        coverIssue.message += ` No new photo found: ${err.message.slice(0, 120)}`;
+        coverIssue.fix = 'manual';
       }
     }
   }
@@ -257,7 +283,12 @@ export async function checkupTick(now = new Date(), { notify } = {}) {
   if (time < (cfg.time || '03:00') || cfg.lastRunDay === day) return null;
   const claimed = await SiteSettings.updateOne({ key: 'site', 'autopilot.checkup.lastRunDay': { $ne: day } }, { $set: { 'autopilot.checkup.lastRunDay': day } });
   if (claimed.modifiedCount !== 1) return null;
-  const summary = await runCheckups({ count: cfg.perDay || 5, autoFix: cfg.autoFix !== false, now });
+  // Catching up: while some published posts were never checked, check three
+  // times as many a day (15–20), so a whole site is covered in days, not weeks.
+  const neverChecked = await Article.countDocuments({ status: 'published', translationOf: null, 'checkup.at': { $exists: false } });
+  const perDay = cfg.perDay || 5;
+  const count = neverChecked > 0 ? Math.max(perDay, Math.min(Math.max(perDay * 3, 15), 20)) : perDay;
+  const summary = await runCheckups({ count, autoFix: cfg.autoFix !== false, now });
   const line = `${summary.checked} checked, ${summary.fixed} fix(es) made${summary.needRefresh ? `, ${summary.needRefresh} need a refresh` : ''}`;
   await SiteSettings.updateOne({ key: 'site' }, { $set: { 'autopilot.checkup.lastResult': line, 'autopilot.checkup.lastRunAt': now } });
   if (notify && summary.checked) await notify(summary).catch(() => {});

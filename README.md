@@ -242,13 +242,18 @@ this guarantees rankings or indexing.
 ### Post Checkups (Autopilot)
 
 Every day at 03:00 (Autopilot time zone; changeable) Autopilot checks 5 published posts again,
-never-checked posts first, then those checked longest ago. Each post gets a score out of 100 and a
+never-checked posts first, then those checked longest ago. While some posts were never checked, it
+checks three times as many (15–20 a day), so a whole site is covered within days. Each post gets a score out of 100 and a
 list of problems. With **fix automatically** on (the default), safe fixes are made at once:
 
-- search titles cut mid-phrase or too long, social titles cut mid-phrase
+- search titles cut mid-phrase ("…Protect Your Connected" becomes "…Protect Your Connected Devices", repaired from
+  the post's own headline and social title) or too long; titles up to about 65 characters are kept whole
 - missing or weak meta descriptions (replaced with the post's own sentence that names the focus keyword)
 - stray spaces before punctuation, FAQ answers for search results, excerpts with citation numbers
-- missing alt text on the cover and in-text photos, a missing category, a missing cover photo
+- missing alt text on the cover and in-text photos, a missing category
+- a missing cover photo, a cover whose photo title does not match the post (an award ceremony on a post
+  about AI tools), or a cover whose licence does not allow changes (CC BY-ND): a new photo is searched
+  for the same way as the Spin button, and the old one stays if nothing better is found
 - too few links to related posts on the site
 
 Facts and wording are never changed. Thin or out-of-date posts are only reported; fix them with

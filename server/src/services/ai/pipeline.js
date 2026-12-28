@@ -5,7 +5,7 @@ import { AiError, withRetry } from '../../integrations/ai/errors.js';
 import { stripFences } from '../../integrations/ai/gemini.js';
 import { Article, Category, ResearchJob, ResearchSource, SiteSettings } from '../../models/index.js';
 import { excerptFrom, htmlToText, makeSlug, plainText, readingTimeMinutes, sanitizeArticleHtml, uniqueSlug, withoutCitationMarks } from '../../utils/content.js';
-import { descriptionFromText, smartDescription, smartTitle } from '../../utils/seoText.js';
+import { descriptionFromText, repairTitle, smartDescription, smartTitle } from '../../utils/seoText.js';
 import { extractPageMeta, safeFetch } from '../../utils/safeFetch.js';
 import { logActivity } from '../activityService.js';
 import { applyCitations } from './citations.js';
@@ -526,7 +526,7 @@ export async function runPipeline(jobId) {
       }
       const firstSentence = (text.match(/^.{60,300}?[.!?](?=\s|$)/) || [text.slice(0, 155)])[0];
       const seo = {
-        title: smartTitle(meta?.seoTitle || title, 60),
+        title: ((t) => repairTitle(t, [meta?.ogTitle, title]).fix || t)(smartTitle(meta?.seoTitle || title, 60)),
         description: pickDescription(meta?.metaDescription, text, keyword, firstSentence),
         slug: makeSlug(meta?.slug || keyword || title).split('-').slice(0, 8).join('-'),
         focusKeyword: clip(meta?.focusKeyword || keyword, 120),
