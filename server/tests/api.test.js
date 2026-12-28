@@ -468,6 +468,32 @@ test('photo search: old scans, film pictures and loose matches are skipped', asy
   assert.equal(photoFits({ open: false, alt: 'Vintage movie poster', credit: {} }, 'cinema'), false, 'unsuitable everywhere');
 });
 
+test('Gemini: a busy model ("high demand", 503) hands the request to another Gemini model', async () => {
+  const gemini = await import('../src/integrations/ai/gemini.js');
+  gemini._resetGeminiModels();
+  const realFetch = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    const reply = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+    if (u.includes('/models?')) return reply(200, { models: ['gemini-9-pro', 'gemini-9-flash', 'gemini-9-flash-lite', 'gemini-9-flash-exp'].map((id) => ({ name: `models/${id}`, supportedGenerationMethods: ['generateContent'] })) });
+    const model = decodeURIComponent(u.match(/models\/([^:]+):generateContent/)[1]);
+    asked.push(model);
+    if (model === 'gemini-9-pro') return reply(503, { error: { message: 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.' } });
+    return reply(200, { candidates: [{ content: { parts: [{ text: 'OK' }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 3, candidatesTokenCount: 1 } });
+  };
+  try {
+    const r = await gemini.generate({ apiKey: 'k', model: 'gemini-9-pro', prompt: 'hi' });
+    assert.equal(r.text, 'OK');
+    assert.equal(r.modelUsed, 'gemini-9-flash');
+    assert.deepEqual(asked, ['gemini-9-pro', 'gemini-9-flash']);
+    await assert.rejects(gemini.generate({ apiKey: 'k', model: 'gemini-9-pro', prompt: 'hi', noBackup: true }), /high demand/);
+  } finally {
+    globalThis.fetch = realFetch;
+    gemini._resetGeminiModels();
+  }
+});
+
 test('photo search: open-library photos must match most of the search, best match first', async () => {
   const { photoFits, photoMatch } = await import('../src/services/images/imageService.js');
   const open = (title, keywords = '') => ({ open: true, alt: '', keywords, credit: { title } });

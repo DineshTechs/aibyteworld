@@ -121,9 +121,19 @@ export async function autopilotTick(now = new Date()) {
   if (!claimed) return null;
   try {
     const job = await startAutopilotPost('schedule', await nextKind(cfg, now));
-    await SiteSettings.updateOne({ key: 'site' }, { $set: { 'autopilot.lastResult': `Started ${job.autopilot.kind === 'evergreen' ? 'evergreen guide' : 'trending post'} "${job.input.topic}"` } });
+    await SiteSettings.updateOne({ key: 'site' }, { $set: { 'autopilot.outageRetries': 0, 'autopilot.lastResult': `Started ${job.autopilot.kind === 'evergreen' ? 'evergreen guide' : 'trending post'} "${job.input.topic}"` } });
     return job;
   } catch (err) {
+    // A busy AI provider while choosing the topic: try again in 20 minutes (3 times), not at the next slot.
+    const tries = cfg.outageRetries || 0;
+    if (err?.retryable && ['server', 'timeout', 'network', 'rate_limit'].includes(err.code) && tries < 3) {
+      const soon = new Date(now.getTime() + 20 * 60000);
+      const next = claimed.autopilot.nextRunAt;
+      await SiteSettings.updateOne({ key: 'site' }, { $set: { 'autopilot.nextRunAt': next && next < soon ? next : soon, 'autopilot.outageRetries': tries + 1, 'autopilot.lastResult': `Waiting: ${err.message}. Trying again in 20 minutes.`.slice(0, 500) } });
+      await notifyFailed(`Autopilot is waiting: ${err.message}\nIt will try again in 20 minutes.`);
+      return null;
+    }
+    await SiteSettings.updateOne({ key: 'site' }, { $set: { 'autopilot.outageRetries': 0 } });
     logger.warn({ err: err.message }, 'Autopilot could not start a post');
     await SiteSettings.updateOne({ key: 'site' }, { $set: { 'autopilot.lastResult': `Skipped: ${err.message}`.slice(0, 500) } });
     await logActivity(null, 'autopilot.skipped', { summary: `Autopilot skipped a scheduled post: ${err.message}`.slice(0, 500) });

@@ -607,7 +607,23 @@ test('rate limits and server errors are retried; the job still completes', { tim
   await runQueued();
   const job = await ResearchJob.findById(created.body.item._id);
   assert.equal(job.status, 'completed', job.error);
-  assert.deepEqual(sim.calls.slice(0, 3), ['fail429', 'fail503', 'analysis']);
+  // (A busy model first looks for another Gemini model: the test key has no other one.)
+  assert.deepEqual(sim.calls.filter((c) => c !== 'listModels').slice(0, 3), ['fail429', 'fail503', 'analysis']);
+});
+
+test('a job paused by a provider outage waits for its time; passing errors are told apart', async () => {
+  const { claimNextJob, passingError } = await import('../src/jobs/aiJobRunner.js');
+  const { AiError } = await import('../src/integrations/ai/errors.js');
+  assert.equal(passingError(new AiError('Gemini server error (503): high demand', { status: 503, retryable: true, code: 'server' })), true);
+  assert.equal(passingError(new AiError('Gemini quota exceeded', { status: 429, code: 'quota' })), false);
+  assert.equal(passingError(new Error('no facts backed by reliable sources')), false);
+  const created = await request(app).post('/api/admin/ai/jobs').set(as('editor')).send(jobBody).expect(201);
+  await ResearchJob.updateOne({ _id: created.body.item._id }, { $set: { retryAt: new Date(Date.now() + 10 * 60000), retries: 1 } });
+  assert.equal(await claimNextJob(), null, 'not picked up before its time');
+  await ResearchJob.updateOne({ _id: created.body.item._id }, { $set: { retryAt: new Date(Date.now() - 1000) } });
+  await runQueued();
+  const j = await ResearchJob.findById(created.body.item._id);
+  assert.equal(j.status, 'completed', j.error);
 });
 
 test('a non-retryable failure stops the job; retry resumes from the failed step', async () => {

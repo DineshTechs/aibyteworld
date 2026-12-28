@@ -103,7 +103,47 @@ export function stripFences(text) {
  * @returns {{ text, json, grounding, usage, finishReason }}
  *   grounding: { queries[], suggestionsHtml, chunks:[{uri,title}], supports:[{text,chunkIndices[],confidence}] } | null
  */
-export async function generate({ apiKey, model, system, prompt, json = false, googleSearch = false, webSearch = false, temperature = 0.4, maxOutputTokens = 8192, timeoutMs = 180000 }) {
+// "This model is currently experiencing high demand" (503) and similar
+// outages hit one model at a time. When the chosen model is busy, the same
+// request is tried on up to two other Gemini models this key can use
+// (other Flash models first), so a busy model does not stop the post.
+// The models list is kept for 6 hours per key.
+const BUSY_CODES = new Set(['server', 'timeout']);
+const modelCache = new Map();
+async function backupModels(apiKey, model) {
+  const hit = modelCache.get(apiKey);
+  let list = hit && Date.now() - hit.at < 6 * 3600000 ? hit.list : null;
+  if (!list) {
+    list = (await listModels({ apiKey }).catch(() => [])).map((m) => m.id);
+    modelCache.set(apiKey, { at: Date.now(), list });
+  }
+  const usable = list.filter((id) => id !== model && !/-exp|tuning|-latest$|-\d{3}$/i.test(id));
+  const flash = usable.filter((id) => /flash/i.test(id) && !/lite/i.test(id));
+  const lite = usable.filter((id) => /flash/i.test(id) && /lite/i.test(id));
+  const stable = (ids) => [...ids.filter((id) => !/preview/i.test(id)), ...ids.filter((id) => /preview/i.test(id))];
+  return [...stable(flash), ...stable(lite)].slice(0, 2);
+}
+export const _resetGeminiModels = () => modelCache.clear();
+
+export async function generate(opts) {
+  try {
+    return await generateOnce(opts);
+  } catch (err) {
+    if (!(err instanceof AiError) || !BUSY_CODES.has(err.code) || opts.noBackup || !opts.apiKey) throw err;
+    for (const other of await backupModels(opts.apiKey, opts.model)) {
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        const r = await generateOnce({ ...opts, model: other });
+        return { ...r, modelUsed: other, note: `${opts.model} was busy (${err.message.slice(0, 120)}); ${other} wrote this instead.` };
+      } catch (e) {
+        if (!(e instanceof AiError) || !BUSY_CODES.has(e.code)) throw e;
+      }
+    }
+    throw err;
+  }
+}
+
+async function generateOnce({ apiKey, model, system, prompt, json = false, googleSearch = false, webSearch = false, temperature = 0.4, maxOutputTokens = 8192, timeoutMs = 180000 }) {
   if (!model) throw new AiError('No Gemini model is selected. Choose one in AI Providers.', { code: 'no_model' });
   const body = {
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
@@ -172,7 +212,7 @@ export async function testConnection({ apiKey, model }) {
     return { ok: false, message: `Key works, but the model "${model}" is not available to this key.`, models };
   }
   // Brief capacity errors (429/503) are common; retry a couple of times like real jobs do.
-  await withRetry(() => generate({ apiKey, model, prompt: 'Reply with the single word OK.', maxOutputTokens: 256, timeoutMs: 30000 }), { retries: 2, baseMs: 3000, maxMs: 10000 });
+  await withRetry(() => generate({ apiKey, model, prompt: 'Reply with the single word OK.', maxOutputTokens: 256, timeoutMs: 30000, noBackup: true }), { retries: 2, baseMs: 3000, maxMs: 10000 });
   return { ok: true, message: `Connected. "${model}" answered a test prompt.`, models };
 }
 

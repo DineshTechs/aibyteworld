@@ -2,16 +2,23 @@ import { logger } from '../config/logger.js';
 import { Article, Category, ResearchJob, User } from '../models/index.js';
 import { logActivity } from '../services/activityService.js';
 import { JobCancelled, runPipeline } from '../services/ai/pipeline.js';
+import { AiError } from '../integrations/ai/errors.js';
 import { applyAutopilotGate } from '../services/autopilot/gate.js';
 import { notifyAutopilotPublished, notifyFailed, notifyHeld, notifyProblems, notifyRefreshReady, notifyReview, notifyStarted } from '../services/telegram/bot.js';
 
 const STALE_MS = 15 * 60 * 1000;
 let busy = false;
 
+// Provider outages that usually pass ("high demand", 5xx, timeouts, rate
+// limits): the job waits 10, then 30, then 60 minutes and goes on from the
+// step that failed, instead of failing.
+export const RETRY_MINUTES = [10, 30, 60];
+export const passingError = (err) => err instanceof AiError && err.retryable && ['server', 'timeout', 'network', 'rate_limit'].includes(err.code);
+
 // Claims the oldest queued job atomically, so two processes never run the same job.
 export async function claimNextJob() {
   return ResearchJob.findOneAndUpdate(
-    { status: 'queued' },
+    { status: 'queued', $or: [{ retryAt: null }, { retryAt: { $lte: new Date() } }] },
     { $set: { status: 'running', lockedAt: new Date(), error: '' } },
     { sort: { createdAt: 1 }, new: true },
   );
@@ -56,6 +63,14 @@ export async function runJob(job) {
     if (done) await notifyProblems(done, article?.title);
   } catch (err) {
     const cancelled = err instanceof JobCancelled;
+    const tries = job.retries || 0;
+    if (!cancelled && passingError(err) && tries < RETRY_MINUTES.length) {
+      const retryAt = new Date(Date.now() + RETRY_MINUTES[tries] * 60000);
+      await ResearchJob.updateOne({ _id: job._id }, { $set: { status: 'queued', retryAt, error: `Waiting to try again: ${err.message}`.slice(0, 500) }, $inc: { retries: 1 }, $unset: { lockedAt: 1 } });
+      logger.warn({ job: String(job._id), err: err.message, retryAt }, 'AI job will try again');
+      await notifyFailed(`${job.autopilot?.enabled ? 'Autopilot' : 'AI'} article "${job.input?.topic || ''}" paused: ${err.message}\nIt will try again in ${RETRY_MINUTES[tries]} minutes (attempt ${tries + 2} of ${RETRY_MINUTES.length + 1}), carrying on from where it stopped.`);
+      return;
+    }
     await ResearchJob.updateOne(
       { _id: job._id },
       { $set: { status: cancelled ? 'cancelled' : 'failed', error: cancelled ? '' : err.message, finishedAt: new Date() }, $unset: { lockedAt: 1 } },

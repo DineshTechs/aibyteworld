@@ -239,6 +239,21 @@ server (crawlers see them without running JavaScript), and returning a real 404 
 Set **Public site URL** in Website Settings so links in the sitemap and tags use your domain. None of
 this guarantees rankings or indexing.
 
+### When an AI provider is busy
+
+"This model is currently experiencing high demand" (Gemini 503) and similar outages usually pass
+within minutes. Three things keep posts going:
+
+- **Another Gemini model**: when the chosen Gemini model is busy, the same request goes to up to two
+  other Gemini models your key can use (other Flash models first). Usage is counted under the model
+  that answered.
+- **The next provider**: if Gemini as a whole fails, the next ready writer in AI Providers takes over
+  (add a free Groq or OpenRouter key so there is one).
+- **Waiting and trying again**: an article that still fails because of an outage, a timeout or a rate
+  limit is paused and tried again after 10, 30 and 60 minutes, carrying on from the step that failed.
+  Autopilot does the same when choosing a topic (every 20 minutes, 3 times) instead of skipping the
+  slot. Telegram says when a post is paused and when it will try again.
+
 ### Post Checkups (Autopilot)
 
 Every day at 03:00 (Autopilot time zone; changeable) Autopilot checks 5 published posts again,

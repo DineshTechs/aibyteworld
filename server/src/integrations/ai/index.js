@@ -195,7 +195,7 @@ export function getAdapter(key) {
     if (adapter.generate) {
       w.generate = async (opts) => {
         const r = await adapter.generate(opts);
-        record({ provider: key, model: opts?.model || '', promptTokens: r?.usage?.promptTokens || 0, outputTokens: r?.usage?.outputTokens || 0, searches: r?.grounding?.queries?.length || 0 });
+        record({ provider: key, model: r?.modelUsed || opts?.model || '', promptTokens: r?.usage?.promptTokens || 0, outputTokens: r?.usage?.outputTokens || 0, searches: r?.grounding?.queries?.length || 0 });
         return r;
       };
     }

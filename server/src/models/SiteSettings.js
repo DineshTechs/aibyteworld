@@ -86,6 +86,7 @@ const siteSettingsSchema = new mongoose.Schema(
       nextRunAt: { type: Date },
       lastRunAt: { type: Date },
       lastResult: { type: String, default: '' },
+      outageRetries: { type: Number, default: 0 }, // tries after a busy AI provider for the current slot
       // Post checkups: a few published posts a day are checked again for SEO
       // and readability, and safe fixes are made (services/seo/postCheckup.js).
       checkup: {

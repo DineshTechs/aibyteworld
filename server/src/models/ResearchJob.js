@@ -74,6 +74,9 @@ const researchJobSchema = new mongoose.Schema(
     // The website read for such an article (pages, links, name; see websiteReader.js).
     website: { type: Mixed },
     status: { type: String, enum: JOB_STATUSES, default: 'queued' },
+    // A busy or unreachable AI provider: the job waits and tries again (up to 3 times).
+    retries: { type: Number, default: 0 },
+    retryAt: { type: Date },
     steps: { type: [stepSchema], default: () => PIPELINE_STEPS.map((s) => ({ ...s })) },
     provider: { type: String, default: 'gemini' },
     model: { type: String, default: '' },
