@@ -234,11 +234,11 @@ export async function runPipeline(jobId) {
             // With another provider to switch to, a rate limit switches at once and
             // other temporary errors (timeouts, 5xx) get one retry. The last provider
             // in the list waits and retries up to 3 times.
-            // A short wait the provider asks for (a per-minute limit, up to 90 seconds)
-            // is waited out even with another provider to switch to.
+            // A per-minute limit ("try again in 23s", Groq's free plan) is waited out
+            // even with another provider to switch to.
             retries: hasNext ? 1 : 3,
             maxMs: 90000,
-            canRetry: (err) => !(hasNext && err.code === 'rate_limit' && !(err.retryAfterMs > 0 && err.retryAfterMs <= 90000)),
+            canRetry: (err) => !(hasNext && err.code === 'rate_limit' && !err.perMinute),
             onRetry: (err, n, wait) => {
               step.message = `${p.info.name}: retry ${n} in ${Math.round(wait / 1000)}s: ${err.message}`.slice(0, 500);
               // updateOne (not save) so this never overlaps with the step's own save.

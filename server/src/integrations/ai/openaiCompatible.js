@@ -23,7 +23,11 @@ export function makeChatAdapter({ name, baseUrl, filterModel = () => true, mapMo
       mapError: (res, data, msg) => {
         if (res.status === 413) return new AiError(`${name} says the request is too large for this plan: ${msg}`, { status: 413, code: 'too_large' });
         const waitMs = perMinuteLimit(res.status, msg);
-        if (waitMs) return new AiError(`${name} per-minute limit reached (waiting ${Math.round(waitMs / 1000)}s): ${msg}`, { status: 429, retryable: true, retryAfterMs: waitMs, code: 'rate_limit' });
+        if (waitMs) {
+          const e = new AiError(`${name} per-minute limit reached (waiting ${Math.round(waitMs / 1000)}s): ${msg}`, { status: 429, retryable: true, retryAfterMs: waitMs, code: 'rate_limit' });
+          e.perMinute = true; // worth waiting for, even with another provider next in line
+          return e;
+        }
         if (res.status === 429 && /quota|credits|daily|per day|limit exceeded for/i.test(msg)) {
           return new AiError(`${name} free-tier limit reached: ${msg}`, { status: 429, code: 'quota' });
         }

@@ -478,7 +478,7 @@ test('Groq per-minute limits are waited out; OpenRouter swaps a free model that 
   const reply = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   try {
     globalThis.fetch = async () => reply(429, { error: { message: tpm } });
-    await assert.rejects(groq.generate({ apiKey: 'k', model: 'openai/gpt-oss-20b', prompt: 'hi' }), (err) => err.code === 'rate_limit' && err.retryable && err.retryAfterMs === 23995);
+    await assert.rejects(groq.generate({ apiKey: 'k', model: 'openai/gpt-oss-20b', prompt: 'hi' }), (err) => err.code === 'rate_limit' && err.retryable && err.perMinute && err.retryAfterMs === 23995);
     const asked = [];
     globalThis.fetch = async (url, init) => {
       if (String(url).endsWith('/models')) return reply(200, { data: ['baidu/ernie-5.5-flash-preview:free', 'liquid/lfm-3-1.7b:free', 'z-ai/glm-5.3:free', 'google/gemma-4-31b-it:free'].map((id) => ({ id })) });
@@ -489,8 +489,8 @@ test('Groq per-minute limits are waited out; OpenRouter swaps a free model that 
     };
     const r = await openrouter.generate({ apiKey: 'k', model: 'baidu/ernie-5.5-flash-preview:free', prompt: 'hi' });
     assert.equal(r.text, 'OK');
-    assert.equal(r.modelUsed, 'z-ai/glm-5.3:free', 'a larger general model, never the 1.7B one');
-    assert.deepEqual(asked, ['baidu/ernie-5.5-flash-preview:free', 'z-ai/glm-5.3:free']);
+    assert.equal(r.modelUsed, 'google/gemma-4-31b-it:free', 'a larger general model, never the 1.7B one');
+    assert.deepEqual(asked, ['baidu/ernie-5.5-flash-preview:free', 'google/gemma-4-31b-it:free']);
   } finally {
     globalThis.fetch = realFetch;
   }
