@@ -468,6 +468,34 @@ test('photo search: old scans, film pictures and loose matches are skipped', asy
   assert.equal(photoFits({ open: false, alt: 'Vintage movie poster', credit: {} }, 'cinema'), false, 'unsuitable everywhere');
 });
 
+test('Groq per-minute limits are waited out; OpenRouter swaps a free model that stopped being free', async () => {
+  const { perMinuteLimit, groq, openrouter } = await import('../src/integrations/ai/openaiCompatible.js');
+  const tpm = 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_x` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7729, Requested 3337. Please try again in 22.994999999s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing';
+  assert.equal(perMinuteLimit(429, tpm), 23995);
+  assert.equal(perMinuteLimit(429, tpm.replace('tokens per minute (TPM)', 'tokens per day (TPD)')), null, 'a daily limit is a quota');
+  assert.equal(perMinuteLimit(429, 'Please try again in 1m30.5s. requests per minute (RPM)'), 90000);
+  const realFetch = globalThis.fetch;
+  const reply = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+  try {
+    globalThis.fetch = async () => reply(429, { error: { message: tpm } });
+    await assert.rejects(groq.generate({ apiKey: 'k', model: 'openai/gpt-oss-20b', prompt: 'hi' }), (err) => err.code === 'rate_limit' && err.retryable && err.retryAfterMs === 23995);
+    const asked = [];
+    globalThis.fetch = async (url, init) => {
+      if (String(url).endsWith('/models')) return reply(200, { data: ['baidu/ernie-5.5-flash-preview:free', 'liquid/lfm-3-1.7b:free', 'z-ai/glm-5.3:free', 'google/gemma-4-31b-it:free'].map((id) => ({ id })) });
+      const model = JSON.parse(init.body).model;
+      asked.push(model);
+      if (model === 'baidu/ernie-5.5-flash-preview:free') return reply(404, { error: { message: 'This model is unavailable for free. The paid version is available now - use this slug instead: baidu/ernie-5.5-flash-preview' } });
+      return reply(200, { choices: [{ message: { content: 'OK' }, finish_reason: 'stop' }], usage: { prompt_tokens: 2, completion_tokens: 1 } });
+    };
+    const r = await openrouter.generate({ apiKey: 'k', model: 'baidu/ernie-5.5-flash-preview:free', prompt: 'hi' });
+    assert.equal(r.text, 'OK');
+    assert.equal(r.modelUsed, 'z-ai/glm-5.3:free', 'a larger general model, never the 1.7B one');
+    assert.deepEqual(asked, ['baidu/ernie-5.5-flash-preview:free', 'z-ai/glm-5.3:free']);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
 test('Gemini: a busy model ("high demand", 503) hands the request to another Gemini model', async () => {
   const gemini = await import('../src/integrations/ai/gemini.js');
   gemini._resetGeminiModels();

@@ -249,6 +249,10 @@ within minutes. Three things keep posts going:
   that answered.
 - **The next provider**: if Gemini as a whole fails, the next ready writer in AI Providers takes over
   (add a free Groq or OpenRouter key so there is one).
+- **Per-minute limits**: Groq's free plan allows about 8,000 tokens a minute. When it says "try again
+  in 23s", the site waits and tries Groq again instead of treating it as out of credit.
+- **Retired free models**: when an OpenRouter `:free` model stops being free, another free model
+  answers instead (larger general models first) and the job notes which one; pick it in AI Providers.
 - **Waiting and trying again**: an article that still fails because of an outage, a timeout or a rate
   limit is paused and tried again after 10, 30 and 60 minutes, carrying on from the step that failed.
   Autopilot does the same when choosing a topic (every 20 minutes, 3 times) instead of skipping the
