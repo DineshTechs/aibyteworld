@@ -331,7 +331,7 @@ test('no country name in titles and headings', async () => {
   assert.equal(withoutCountry('India', 'India'), 'India');
   assert.equal(headingsWithoutCountry('<h2>Damp Walls in India</h2><p>Common in India.</p>', 'India'), '<h2>Damp Walls</h2><p>Common in India.</p>');
   const { auditPost } = await import('../src/services/seo/postCheckup.js');
-  const r = auditPost({ title: 'Hair Oiling Guide for India', content: '<p>Text in India.</p><h2>Tips in India</h2><p>More.</p>', seo: { title: 'Hair Oiling Guide for India', ogTitle: '' } }, { country: 'India' });
+  const r = auditPost({ title: 'Hair Oiling Guide for India', content: '<p>Text in India.</p><h2>Tips in India</h2><p>More.</p>', excerpt: 'Hair oiling made simple.', featuredImage: { url: '', alt: '' }, publishedAt: new Date(), categories: [], tags: [], seo: { title: 'Hair Oiling Guide for India', ogTitle: '', description: '', focusKeyword: 'hair oiling' } }, { country: 'India' });
   assert.equal(r.fixes.title, 'Hair Oiling Guide');
   assert.equal(r.fixes['seo.title'], 'Hair Oiling Guide');
   assert.match(r.fixes.content, /<h2>Tips<\/h2>/);
