@@ -133,7 +133,7 @@ export function withoutCountry(text, country) {
     .replace(new RegExp(`^${C}(?:'s)?\\s*[:–—|-]?\\s*`, 'iu'), '')
     .replace(new RegExp(`\\b${C}(?:'s)?\\s+`, 'giu'), '');
   out = dropDangling(tidy(out)).replace(/^[\s:–—|,-]+/u, '');
-  return out.length >= 8 ? out.charAt(0).toUpperCase() + out.slice(1) : s;
+  return out.length >= 4 ? out.charAt(0).toUpperCase() + out.slice(1) : s;
 }
 
 /** The post's headings (h1–h4) without the country's name. */
