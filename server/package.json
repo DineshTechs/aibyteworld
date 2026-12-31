@@ -11,7 +11,7 @@
     "start": "node src/server.js",
     "seed:admin": "node src/scripts/seedAdmin.js",
     "gen:secret": "node src/scripts/genSecret.js",
-    "test": "node --test --test-concurrency=1 tests/api.test.js tests/ai.test.js tests/growth.test.js"
+    "test": "node --test --test-concurrency=1 tests/api.test.js tests/ai.test.js tests/growth.test.js tests/wiseguide.test.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

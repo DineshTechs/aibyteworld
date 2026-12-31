@@ -5,6 +5,7 @@ import { env, SERVER_ROOT } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { Growth, SiteSettings } from '../models/index.js';
 import { buildRobots, buildRss, buildSitemap, headToHtml, renderHead, siteBase } from '../services/seoService.js';
+import { renderBody } from '../services/ssrBody.js';
 import { asyncHandler } from '../utils/http.js';
 import { adsTxt } from '../services/monetization.js';
 
@@ -87,10 +88,20 @@ export function clientRouter() {
         logger.error({ err, path: req.path }, 'SEO head rendering failed');
         head = { status: 200, title: settings.siteName, description: '', canonical: base + req.path, ld: [], type: 'website' };
       }
+      // The readable content too, for crawlers that do not run JavaScript (see ssrBody.js).
+      let body = '';
+      if (head.status === 200) {
+        try {
+          body = await renderBody(req.path);
+        } catch (err) {
+          logger.error({ err, path: req.path }, 'Server-side page content failed');
+        }
+      }
       const html = template
         .replace(/<title>[\s\S]*?<\/title>/, '')
         .replace(/<html lang="[^"]*"/, `<html lang="${head.lang || 'en'}"`)
-        .replace('<!--seo-head-->', headToHtml(head, settings.siteName));
+        .replace('<!--seo-head-->', headToHtml(head, settings.siteName))
+        .replace('<div id="root"></div>', `<div id="root">${body}</div>`);
       return res.status(head.status).set('Cache-Control', 'no-cache').type('html').send(html);
     }),
   );

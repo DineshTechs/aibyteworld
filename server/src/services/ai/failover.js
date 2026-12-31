@@ -22,7 +22,7 @@ export async function callWithFailover(chain, opts, schema, role = 'writer') {
           }
           return r;
         },
-        { retries: hasNext ? 1 : 3, canRetry: (err) => !(hasNext && err.code === 'rate_limit') },
+        { retries: hasNext ? 1 : 3, maxMs: 90000, canRetry: (err) => !(hasNext && err.code === 'rate_limit' && !err.perMinute) },
       ),
     { onSwitch: (p, _next, err) => switches.push(`${p.info.name}: ${err.message.slice(0, 200)}`) },
   );

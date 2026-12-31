@@ -9,6 +9,7 @@ import { useTheme } from '../context/ThemeContext';
 const NAV = [
   { to: '/', label: 'Home', end: true },
   { to: '/blog', label: 'Blog' },
+  { to: '/products', label: 'Products' },
   { to: '/about', label: 'About' },
   { to: '/contact', label: 'Contact' },
 ];

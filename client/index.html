@@ -13,6 +13,16 @@
     <link rel="alternate" type="application/rss+xml" title="RSS" href="/rss.xml" />
     <link rel="sitemap" type="application/xml" href="/sitemap.xml" />
     <script src="/theme.js"></script>
+    <!-- Readable styles for the server-sent page content, shown until the app starts. -->
+    <style>
+      .ssr-content{max-width:46rem;margin:0 auto;padding:1.5rem 1rem;font:17px/1.65 Georgia,serif;color:#292524}
+      .dark .ssr-content{color:#e7e5e4}
+      .ssr-content header,.ssr-content footer{font:15px/1.6 system-ui,sans-serif;margin:1rem 0}
+      .ssr-content nav a{margin-right:.75rem}
+      .ssr-content a{color:#b5461b}
+      .ssr-content img{max-width:100%;height:auto}
+      .ssr-content table{border-collapse:collapse}.ssr-content td,.ssr-content th{border:1px solid #d6d3d1;padding:.25rem .5rem}
+    </style>
   </head>
   <body>
     <div id="root"></div>

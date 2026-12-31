@@ -16,3 +16,5 @@ export * from './Translation.js';
 export * from './Monetization.js';
 export * from './AffiliateProduct.js';
 export * from './AiUsage.js';
+export * from './Product.js';
+export * from './WiseGuide.js';

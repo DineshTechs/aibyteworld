@@ -374,6 +374,20 @@ after that, only when the file changes. To upload it again, or to update the app
 Site URL, click **Update the app button and bot photo** in the admin → Telegram. No new environment
 variables are needed.
 
+## WiseGuide products (problem-solving pages and a daily post)
+
+Admin → **WiseGuide Products** connects the site to your shop at wiseguide.shop through its read-only Product API.
+
+1. In WiseGuide, open Admin → Product API and create a read-only key (`pk_…`).
+2. Paste it in Admin → WiseGuide Products and click **Save**, then **Test connection**. The key is stored encrypted and is only used by this server. No new environment variables are needed.
+3. Click **Sync products now**. After that the products sync every hour; once a day, products WiseGuide no longer lists are hidden here.
+
+**Product pages (`/products/<slug>`).** For each product the site collects questions people really type into Google (Google's search suggestions for the product's search terms and uses). The AI then writes a page about the problems the product solves, using only the product details from WiseGuide. It does not invent prices, ratings or test results, and it says plainly when the product doesn't fit. Every page waits for your approval, in the admin or with the Publish / Reject buttons in Telegram. Pages link to the product on WiseGuide (`rel="sponsored"`). By default up to 3 pages are written a day; you can change this in the settings.
+
+**Daily problem-solving post.** Turn it on and choose a time (in Autopilot's time zone). Each day the site picks the product that was featured longest ago, takes a real search question about a problem it solves, and starts an AI article that answers the question and presents the product as one option, with a link to it. The article waits for approval like every AI post. **Write today's post now** starts one at once.
+
+**Server-side page content.** The server now sends the readable content of the home page, blog, posts, categories, tags and product pages in the HTML. Search engines and link previews that don't run JavaScript can read it. Readers still see the normal app. This makes the pages easier to crawl, but it doesn't guarantee rankings.
+
 ## Roles
 
 | Role | Can do |

@@ -24,6 +24,7 @@ const NAV: NavItem[] = [
   { to: '/admin/media', label: 'Media Library' },
   { to: '/admin/refresh', label: 'Refresh Old Posts', roles: ['admin', 'editor'] },
   { to: '/admin/checkups', label: 'Post Checkups', roles: ['admin', 'editor'] },
+  { to: '/admin/wiseguide', label: 'WiseGuide Products', roles: ['admin', 'editor'] },
   { to: '/admin/growth', label: 'Growth & Sharing', roles: ['admin'] },
   { to: '/admin/newsletter', label: 'Newsletter', roles: ['admin'] },
   { to: '/admin/monetization', label: 'Ads & Affiliates', roles: ['admin'] },

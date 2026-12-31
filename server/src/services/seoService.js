@@ -1,4 +1,4 @@
-import { Article, Category, Monetization, SiteSettings, Tag, User } from '../models/index.js';
+import { Article, Category, Monetization, Product, SiteSettings, Tag, User } from '../models/index.js';
 
 // Server-side SEO: sitemap, robots.txt, RSS, and per-page <head> tags with
 // JSON-LD for the production build (so crawlers and social networks that do
@@ -23,6 +23,7 @@ export async function buildSitemap(base) {
     Article.distinct('tags', visible()),
     Article.distinct('author', visible()),
   ]);
+  const products = await Product.find({ hidden: false, 'page.status': 'published' }).select('slug updatedAt images').lean();
   const authors = await User.find({ _id: { $in: authorIds }, active: true }).select('_id updatedAt').lean();
   const [cats, tags] = await Promise.all([Category.find({ _id: { $in: catIds } }).select('slug updatedAt').lean(), Tag.find({ _id: { $in: tagIds } }).select('slug updatedAt').lean()]);
   const latest = articles[0]?.updatedAt;
@@ -48,6 +49,8 @@ export async function buildSitemap(base) {
     ...cats.map((c) => url(`/category/${c.slug}`, c.updatedAt, '0.6')),
     ...tags.map((t) => url(`/tag/${t.slug}`, t.updatedAt, '0.4')),
     ...authors.map((u) => url(`/author/${u._id}`, u.updatedAt, '0.4')),
+    ...(products.length ? [url('/products', products[0].updatedAt, '0.6')] : []),
+    ...products.map((p) => url(`/products/${p.slug}`, p.updatedAt, '0.6', p.images?.[0]?.url)),
     ...articles.map((a) => url(`/blog/${a.slug}`, a.updatedAt, '0.7', absUrl(base, a.featuredImage?.url), alternates(a))),
   ];
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${entries.join('\n')}\n</urlset>\n`;
@@ -232,6 +235,26 @@ export async function renderHead(pathname, base) {
       '@type': 'ProfilePage',
       url: `${base}/author/${u._id}`,
       mainEntity: { ...personLd(u, base), ...(u.bio ? { description: u.bio } : {}), ...(photo ? { image: photo } : {}) },
+    });
+  } else if (path === '/products') {
+    head.title = `Products and the problems they solve | ${site}`;
+    head.description = `Plain-English guides to what each product does, which problems it solves and who it suits, answering the questions people search for.`;
+  } else if ((m = path.match(/^\/products\/([a-z0-9-]+)$/))) {
+    const p = await Product.findOne({ slug: m[1], hidden: false, 'page.status': 'published' }).lean();
+    if (!p) return { ...head, status: 404, title: `Page not found | ${site}`, noindex: true, ld: [] };
+    const t = p.page.seoTitle || p.page.title || p.title;
+    head.title = `${t}${t.length + site.length + 3 <= 65 ? ` | ${site}` : ''}`;
+    head.description = p.page.seoDescription || p.page.intro?.slice(0, 155) || p.shortDescription;
+    const img = p.images?.[0];
+    if (img?.url) Object.assign(head, { image: img.url, imageAlt: img.alt || p.title, imageWidth: 0, imageHeight: 0 });
+    const url = `${base}/products/${p.slug}`;
+    head.ld.push({
+      '@context': 'https://schema.org',
+      '@graph': [
+        { '@type': 'WebPage', '@id': url, url, name: p.page.title || p.title, description: head.description, ...(p.page.publishedAt ? { datePublished: new Date(p.page.publishedAt).toISOString() } : {}), dateModified: new Date(p.updatedAt).toISOString(), about: { '@type': 'Thing', name: p.title, ...(img?.url ? { image: img.url } : {}) }, publisher: org },
+        { '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Home', item: `${base}/` }, { '@type': 'ListItem', position: 2, name: 'Products', item: `${base}/products` }, { '@type': 'ListItem', position: 3, name: p.title, item: url }] },
+        ...(p.page.questions?.length ? [{ '@type': 'FAQPage', mainEntity: p.page.questions.map((q) => ({ '@type': 'Question', name: q.question, acceptedAnswer: { '@type': 'Answer', text: q.answer } })) }] : []),
+      ],
     });
   } else if (['/about', '/contact', '/privacy', '/terms'].includes(path)) {
     head.title = `${{ '/about': 'About Us', '/contact': 'Contact Us', '/privacy': 'Privacy Policy', '/terms': 'Terms and Conditions' }[path]} | ${site}`;

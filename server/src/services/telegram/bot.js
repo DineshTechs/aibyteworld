@@ -206,6 +206,25 @@ Applying it keeps the same address, so rankings and links are kept.`,
     };
   });
 
+/** A WiseGuide product page waiting for approval, with Publish / Reject buttons. */
+export async function notifyProductPage(p) {
+  return notify('review', async () => {
+    const base = await publicBase();
+    const lines = [
+      `🛍 <b>New product page ready for review</b>`,
+      `<b>${esc(p.page.title || p.title)}</b>`,
+      p.page.intro ? esc(p.page.intro).slice(0, 400) : '',
+      `${p.page.problems?.length || 0} problems · ${p.page.questions?.length || 0} search questions answered`,
+      base ? `Check it: ${esc(`${base}/admin/wiseguide`)}` : '',
+    ].filter(Boolean);
+    return {
+      text: lines.join('\n'),
+      buttons: [[{ text: '✅ Publish', callback_data: `pa:${p._id}` }, { text: '↩️ Reject', callback_data: `pj:${p._id}` }]],
+      photo: p.images?.[0]?.url || '',
+    };
+  });
+}
+
 export const notifyFailed = (message) => notify('failed', async () => ({ text: `⚠️ ${esc(message).slice(0, 1500)}` }));
 
 // An AI article started (or resumed after a restart).
@@ -570,7 +589,12 @@ export async function handleUpdate(update) {
     const [action, id] = String(cq.data || '').split(':');
     let result;
     if (!chat || String(cq.from?.id) !== chat.fromId) result = { ok: false, text: 'Only the person who linked this chat can approve posts.' };
-    else if (!['a', 'r', 'u', 'd', 'p'].includes(action) || !/^[a-f0-9]{24}$/i.test(id || '')) result = { ok: false, text: 'Unknown button.' };
+    else if (!['a', 'r', 'u', 'd', 'p', 'pa', 'pj'].includes(action) || !/^[a-f0-9]{24}$/i.test(id || '')) result = { ok: false, text: 'Unknown button.' };
+    else if (action === 'pa' || action === 'pj') {
+      const user = await User.findById(chat.user);
+      if (!user || !['admin', 'editor'].includes(user.role)) result = { ok: false, text: 'The blog account linked to this chat cannot publish.' };
+      else result = await (await import('../wiseguide/problemPages.js')).decideProductPage(id, action === 'pa', user);
+    }
     else if (action === 'p') {
       // Searching can take a few seconds: acknowledge the press first.
       await tg(token, 'answerCallbackQuery', { callback_query_id: cq.id, text: 'Looking for a new photo…' }).catch(() => {});

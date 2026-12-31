@@ -10,6 +10,7 @@ import HomePage from './pages/public/HomePage';
 import NotFoundPage from './pages/public/NotFoundPage';
 import NewsletterPage from './pages/public/NewsletterPage';
 import StaticPage from './pages/public/StaticPage';
+import { ProductPage, ProductsPage } from './pages/public/ProductsPage';
 
 // The admin dashboard (and its rich-text editor) is loaded only when needed,
 // so public pages download less JavaScript and load faster.
@@ -21,6 +22,7 @@ const AiProvidersPage = lazy(() => import('./pages/admin/ai/AiProvidersPage'));
 const AiStudioPage = lazy(() => import('./pages/admin/ai/AiStudioPage'));
 const AutopilotPage = lazy(() => import('./pages/admin/ai/AutopilotPage'));
 const AiUsagePage = lazy(() => import('./pages/admin/ai/AiUsagePage'));
+const WiseGuidePage = lazy(() => import('./pages/admin/WiseGuidePage'));
 const CheckupPage = lazy(() => import('./pages/admin/CheckupPage'));
 const ResearchHistoryPage = lazy(() => import('./pages/admin/ai/ResearchHistoryPage'));
 const ResearchJobPage = lazy(() => import('./pages/admin/ai/ResearchJobPage'));
@@ -53,6 +55,8 @@ export default function App() {
           <Route path="category/:slug" element={<ArticleListPage mode="category" />} />
           <Route path="tag/:slug" element={<ArticleListPage mode="tag" />} />
           <Route path="author/:id" element={<AuthorPage />} />
+          <Route path="products" element={<ProductsPage />} />
+          <Route path="products/:slug" element={<ProductPage />} />
           <Route path="search" element={<ArticleListPage mode="search" />} />
           <Route path="about" element={<StaticPage page="about" />} />
           <Route path="contact" element={<ContactPage />} />
@@ -80,6 +84,7 @@ export default function App() {
             <Route path="ai/jobs" element={<ResearchHistoryPage />} />
             <Route path="ai/jobs/:id" element={<ResearchJobPage />} />
             <Route path="refresh" element={<RefreshPage />} />
+            <Route path="wiseguide" element={<WiseGuidePage />} />
           </Route>
           <Route element={<RequireRole roles={['admin']} />}>
             <Route path="settings" element={<SettingsPage />} />

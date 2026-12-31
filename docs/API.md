@@ -242,3 +242,27 @@ and lets in only the Telegram user who linked a chat, whose blog account must be
 | PUT | `/admin/checkups/settings` | Admin only. `{ enabled, perDay 1–50, autoFix, time "HH:MM" }` |
 | POST | `/admin/checkups/run` | Checks the next posts in line now. `{ count? }` (up to 20) |
 | POST | `/admin/checkups/:id` | Checks one post. `{ fix?: boolean }` (default true) |
+
+## WiseGuide products
+
+Public:
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/api/public/products` | Published product pages |
+| GET | `/api/public/products/:slug` | One page: `{ item, more }` |
+
+Admin (`staff` = admin or editor):
+
+| Method | Path | Who | Notes |
+| --- | --- | --- | --- |
+| GET | `/api/admin/wiseguide` | staff | Settings (the key is never returned, only `hasKey` and `apiKeyHint`), counts, products |
+| PUT | `/api/admin/wiseguide` | admin | `{ enabled, baseUrl (https), apiKey?, autoPages, pagesPerDay 0-20, dailyPost: { enabled, time HH:MM } }` |
+| POST | `/api/admin/wiseguide/test` | admin | Checks the key: `{ ok, message }` |
+| POST | `/api/admin/wiseguide/sync` | admin | `{ full? }`: copies products from WiseGuide |
+| POST | `/api/admin/wiseguide/daily-post` | staff | Starts today's problem-solving post (an AI job that waits for approval) |
+| GET | `/api/admin/wiseguide/products/:id` | staff | Page preview |
+| POST | `/api/admin/wiseguide/products/:id/write` | staff | Writes the page (202; it continues in the background) |
+| POST | `/api/admin/wiseguide/products/:id/decide` | staff | `{ approve }`: publishes or rejects a waiting page |
+
+Telegram buttons `pa:<productId>` (publish) and `pj:<productId>` (reject) do the same as `decide`.
