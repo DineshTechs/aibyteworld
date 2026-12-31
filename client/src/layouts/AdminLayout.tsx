@@ -11,31 +11,89 @@ interface NavItem {
   end?: boolean;
   roles?: ('admin' | 'editor' | 'author')[];
 }
+interface NavGroup {
+  key: string;
+  label: string;
+  items: NavItem[];
+}
 
-const NAV: NavItem[] = [
-  { to: '/admin', label: 'Overview', end: true },
-  { to: '/admin/analytics', label: 'Analytics', roles: ['admin', 'editor'] },
-  { to: '/admin/ai/studio', label: 'AI Content Studio', roles: ['admin', 'editor'] },
-  { to: '/admin/ai/jobs', label: 'Research History', roles: ['admin', 'editor'] },
-  { to: '/admin/articles', label: 'Articles', end: true },
-  { to: '/admin/articles/new', label: 'Manual Editor' },
-  { to: '/admin/categories', label: 'Categories', roles: ['admin', 'editor'] },
-  { to: '/admin/tags', label: 'Tags', roles: ['admin', 'editor'] },
-  { to: '/admin/media', label: 'Media Library' },
-  { to: '/admin/refresh', label: 'Refresh Old Posts', roles: ['admin', 'editor'] },
-  { to: '/admin/checkups', label: 'Post Checkups', roles: ['admin', 'editor'] },
-  { to: '/admin/wiseguide', label: 'WiseGuide Products', roles: ['admin', 'editor'] },
-  { to: '/admin/growth', label: 'Growth & Sharing', roles: ['admin'] },
-  { to: '/admin/newsletter', label: 'Newsletter', roles: ['admin'] },
-  { to: '/admin/monetization', label: 'Ads & Affiliates', roles: ['admin'] },
-  { to: '/admin/ai/autopilot', label: 'Autopilot', roles: ['admin'] },
-  { to: '/admin/ai/providers', label: 'AI Providers', roles: ['admin'] },
-  { to: '/admin/ai/usage', label: 'AI Usage & Cost', roles: ['admin'] },
-  { to: '/admin/telegram', label: 'Telegram', roles: ['admin'] },
-  { to: '/admin/settings', label: 'Website Settings', roles: ['admin'] },
-  { to: '/admin/users', label: 'User Management', roles: ['admin'] },
-  { to: '/admin/activity', label: 'Activity Logs', roles: ['admin'] },
+const STAFF: NavItem['roles'] = ['admin', 'editor'];
+const ADMIN: NavItem['roles'] = ['admin'];
+
+// The menu in groups, in the order the work usually happens.
+const GROUPS: NavGroup[] = [
+  {
+    key: 'posts',
+    label: 'Posts',
+    items: [
+      { to: '/admin/articles', label: 'All posts', end: true },
+      { to: '/admin/articles/new', label: 'Write a post' },
+      { to: '/admin/ai/studio', label: 'Write with AI', roles: STAFF },
+      { to: '/admin/ai/jobs', label: 'AI writing history', roles: STAFF },
+      { to: '/admin/categories', label: 'Categories', roles: STAFF },
+      { to: '/admin/tags', label: 'Tags', roles: STAFF },
+      { to: '/admin/media', label: 'Media Library' },
+    ],
+  },
+  {
+    key: 'auto',
+    label: 'Automation',
+    items: [
+      { to: '/admin/ai/autopilot', label: 'Autopilot', roles: ADMIN },
+      { to: '/admin/refresh', label: 'Refresh old posts', roles: STAFF },
+      { to: '/admin/checkups', label: 'Post checkups', roles: STAFF },
+    ],
+  },
+  {
+    key: 'shop',
+    label: 'Products & earnings',
+    items: [
+      { to: '/admin/wiseguide', label: 'WiseGuide products', roles: STAFF },
+      { to: '/admin/monetization', label: 'Ads & affiliates', roles: ADMIN },
+    ],
+  },
+  {
+    key: 'audience',
+    label: 'Readers',
+    items: [
+      { to: '/admin/analytics', label: 'Analytics', roles: STAFF },
+      { to: '/admin/growth', label: 'Growth & sharing', roles: ADMIN },
+      { to: '/admin/newsletter', label: 'Newsletter', roles: ADMIN },
+      { to: '/admin/telegram', label: 'Telegram', roles: ADMIN },
+    ],
+  },
+  {
+    key: 'ai',
+    label: 'AI setup',
+    items: [
+      { to: '/admin/ai/providers', label: 'AI providers', roles: ADMIN },
+      { to: '/admin/ai/usage', label: 'AI usage & cost', roles: ADMIN },
+    ],
+  },
+  {
+    key: 'site',
+    label: 'Website',
+    items: [
+      { to: '/admin/settings', label: 'Website settings', roles: ADMIN },
+      { to: '/admin/users', label: 'Users', roles: ADMIN },
+      { to: '/admin/activity', label: 'Activity log', roles: ADMIN },
+    ],
+  },
 ];
+
+const linkClass = ({ isActive }: { isActive: boolean }) =>
+  `block rounded-lg px-3 py-1.5 text-sm transition ${
+    isActive ? 'bg-brand-50 font-medium text-brand-800 dark:bg-brand-900/30 dark:text-brand-200' : 'text-stone-600 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800'
+  }`;
+
+const CLOSED_KEY = 'admin_nav_closed';
+function readClosed(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(CLOSED_KEY) || '[]');
+  } catch {
+    return [];
+  }
+}
 
 export default function AdminLayout() {
   const { user, loading, logout, sessionError, retrySession } = useAuth();
@@ -43,6 +101,17 @@ export default function AdminLayout() {
   const { theme, toggle } = useTheme();
   const location = useLocation();
   const [open, setOpen] = useState(false);
+  const [closed, setClosed] = useState<string[]>(readClosed);
+  const toggleGroup = (key: string) =>
+    setClosed((c) => {
+      const next = c.includes(key) ? c.filter((k) => k !== key) : [...c, key];
+      try {
+        localStorage.setItem(CLOSED_KEY, JSON.stringify(next));
+      } catch {
+        /* the menu still works without remembering */
+      }
+      return next;
+    });
 
   useEffect(() => {
     setOpen(false);
@@ -61,7 +130,8 @@ export default function AdminLayout() {
   if (sessionError) return <ErrorState message={`Could not reach the server to check your session. ${sessionError}`} onRetry={retrySession} />;
   if (!user) return <Navigate to="/admin/login" replace state={{ from: location.pathname }} />;
 
-  const items = NAV.filter((n) => !n.roles || n.roles.includes(user.role));
+  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((n) => !n.roles || n.roles.includes(user.role)) })).filter((g) => g.items.length);
+  const here = (n: NavItem) => (n.end ? location.pathname === n.to : location.pathname.startsWith(n.to));
 
   return (
     <div className="min-h-screen lg:flex">
@@ -71,21 +141,36 @@ export default function AdminLayout() {
             {settings.siteName}
           </Link>
         </div>
-        <nav className="space-y-1 p-3" aria-label="Admin">
-          {items.map((n) => (
-            <NavLink
-              key={n.to}
-              to={n.to}
-              end={n.end}
-              className={({ isActive }) =>
-                `block rounded-lg px-3 py-2 text-sm font-medium transition ${
-                  isActive ? 'bg-brand-50 text-brand-800 dark:bg-brand-900/30 dark:text-brand-200' : 'text-stone-600 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800'
-                }`
-              }
-            >
-              {n.label}
-            </NavLink>
-          ))}
+        <nav className="space-y-3 p-3" aria-label="Admin">
+          <NavLink to="/admin" end className={linkClass}>
+            Overview
+          </NavLink>
+          {groups.map((g) => {
+            // The group of the page you are on stays open.
+            const isOpen = !closed.includes(g.key) || g.items.some(here);
+            return (
+              <div key={g.key}>
+                <button
+                  type="button"
+                  className="flex w-full items-center justify-between px-3 py-1 text-xs font-semibold uppercase tracking-wide text-stone-400 hover:text-stone-600 dark:hover:text-stone-200"
+                  aria-expanded={isOpen}
+                  onClick={() => toggleGroup(g.key)}
+                >
+                  {g.label}
+                  <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
+                </button>
+                {isOpen && (
+                  <div className="mt-1 space-y-0.5">
+                    {g.items.map((n) => (
+                      <NavLink key={n.to} to={n.to} end={n.end} className={linkClass}>
+                        {n.label}
+                      </NavLink>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </nav>
         <div className="border-t border-stone-200 p-3 dark:border-stone-800">
           <a href="/" target="_blank" rel="noopener noreferrer" className="block rounded-lg px-3 py-2 text-sm text-stone-600 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800">

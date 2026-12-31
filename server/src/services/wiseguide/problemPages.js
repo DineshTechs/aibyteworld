@@ -148,12 +148,16 @@ export async function writeProductPage(productId, { fetchImpl, focus = '' } = {}
   if (!p) return null;
   p.page.status = 'writing';
   p.page.error = '';
+  p.page.stage = 'Collecting questions people search on Google';
+  p.page.startedAt = new Date();
   await p.save();
+  const stage = (text) => Product.updateOne({ _id: p._id }, { $set: { 'page.stage': text } });
   try {
     const found = await searchQuestions(p, { fetchImpl });
     const questions = focus ? [focus, ...found.filter((q) => q.toLowerCase() !== focus.toLowerCase())] : found;
     const s = await SiteSettings.getSingleton();
     const chain = (await providerChain(s.ai, 'writer')).chain;
+    await stage(`Writing the page with AI (${chain.map((c) => c.info.name).join(', then ') || 'no provider ready'}), using ${questions.length} search questions`);
     const { result } = await callWithFailover(chain, pagePrompt(p, questions, focus), pageSchema);
     const page = result.json;
     p.page = {
@@ -167,6 +171,8 @@ export async function writeProductPage(productId, { fetchImpl, focus = '' } = {}
       seoDescription: smartDescription(page.seoDescription, 155),
       html: pageHtml(p, page),
       error: '',
+      stage: '',
+      startedAt: p.page.startedAt,
       generatedAt: new Date(),
     };
     await p.save();
@@ -175,6 +181,7 @@ export async function writeProductPage(productId, { fetchImpl, focus = '' } = {}
     return p;
   } catch (err) {
     p.page.status = 'failed';
+    p.page.stage = '';
     p.page.error = String(err.message || err).slice(0, 500);
     await p.save();
     logger.warn({ err: err.message, product: p.slug }, 'Product page could not be written');
@@ -258,6 +265,7 @@ export const _resetFollow = () => {
 };
 
 export async function wiseGuideTick(now = new Date()) {
+  await Product.updateMany({ 'page.status': 'writing', 'page.startedAt': { $lt: new Date(now.getTime() - 15 * 60000) } }, { $set: { 'page.status': 'failed', 'page.stage': '', 'page.error': 'Writing stopped (the server restarted or the AI did not answer). Click "Write again".' } });
   const wg = await WiseGuide.getSingleton();
   if (!wg.enabled || !wg.apiKey?.data) return;
   if (!wg.lastSyncAt || now - wg.lastSyncAt > 3600000) {

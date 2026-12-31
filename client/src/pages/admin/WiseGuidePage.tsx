@@ -7,8 +7,8 @@ import { api, errorMessage } from '../../services/api';
 
 type Settings = { enabled: boolean; baseUrl: string; hasKey: boolean; apiKeyHint: string; autoPages: boolean; pagesPerDay: number; dailyPost: { enabled: boolean; time: string; lastResult: string }; trend: { enabled: boolean; time: string; store: 'amazon' | 'flipkart'; lastResult: string } };
 type Trend = { id: string; day: string; problem: string; question: string; keyword: string; source: string; status: string; note: string; product: string | null; at: string };
-type Item = { id: string; title: string; slug: string; brand: string; wgUrl: string; image: string; pageStatus: string; pageTitle: string; pageError: string; questions: string[]; generatedAt: string | null; publishedAt: string | null; lastPostAt: string | null };
-type View = { settings: Settings; trends: Trend[]; lastSyncAt: string | null; lastResult: string; counts: Record<string, number>; items: Item[] };
+type Item = { id: string; title: string; slug: string; brand: string; wgUrl: string; image: string; pageStatus: string; pageTitle: string; pageError: string; stage: string; startedAt: string | null; questions: string[]; generatedAt: string | null; publishedAt: string | null; lastPostAt: string | null };
+type View = { auto: { writtenToday: number; leftToday: number; waiting: number }; settings: Settings; trends: Trend[]; lastSyncAt: string | null; lastResult: string; counts: Record<string, number>; items: Item[] };
 type Preview = { item: { id: string; title: string; slug: string; page: { title: string; html: string; questions: { question: string; source: string }[] } } };
 
 const TREND: Record<string, string> = { importing: 'Importing on WiseGuide', waiting_publish: 'Draft on WiseGuide', writing: 'Writing page', page_written: 'Page written', failed: 'Failed' };
@@ -37,6 +37,15 @@ export default function WiseGuidePage() {
   useEffect(() => {
     if (view.data && !form) setForm(view.data.settings);
   }, [view.data, form]);
+
+  // While a page is being written or a product imported, check every 5 seconds.
+  const busyNow = Boolean(view.data?.items.some((i) => i.pageStatus === 'writing') || view.data?.trends.some((t) => ['importing', 'writing'].includes(t.status)));
+  const { reload } = view;
+  useEffect(() => {
+    if (!busyNow) return undefined;
+    const t = setInterval(reload, 5000);
+    return () => clearInterval(t);
+  }, [busyNow, reload]);
 
   if (view.loading && !view.data) return <Spinner />;
   if (view.error || !view.data) return <ErrorState message={view.error || 'Could not load WiseGuide'} onRetry={view.reload} />;
@@ -115,6 +124,45 @@ export default function WiseGuidePage() {
           </button>
         }
       />
+
+      {(!d.settings.hasKey || !d.settings.enabled || d.items.length === 0) && (
+        <section className="card space-y-2 p-5 text-sm">
+          <h2 className="font-sans text-base font-semibold">Get started</h2>
+          <ol className="space-y-1">
+            <li>{d.settings.hasKey ? '✅' : '1.'} Paste your WiseGuide API key below and click Save.</li>
+            <li>{d.settings.enabled ? '✅' : '2.'} Tick "Connected" and Save.</li>
+            <li>{d.items.length ? '✅' : '3.'} Click "Sync products now". Then pages are written for your products (or click "Write page" on one).</li>
+          </ol>
+        </section>
+      )}
+
+      {d.items
+        .filter((i) => i.pageStatus === 'writing')
+        .map((i) => (
+          <section key={i.id} className="card flex items-center gap-3 border-sky-200 bg-sky-50 p-4 text-sm dark:border-sky-900 dark:bg-sky-950/40" role="status">
+            <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-sky-600 border-t-transparent" aria-hidden="true" />
+            <div className="min-w-0">
+              <div className="font-medium">Writing the page for {i.title}</div>
+              <div className="text-stone-600 dark:text-stone-400">
+                {i.stage || 'Starting…'}
+                {i.startedAt && ` · ${Math.max(0, Math.round((Date.now() - new Date(i.startedAt).getTime()) / 1000))} s so far (usually 1 to 3 minutes)`}
+              </div>
+            </div>
+          </section>
+        ))}
+
+      {d.settings.hasKey && d.items.length > 0 && (
+        <p className="text-sm text-stone-600 dark:text-stone-400">
+          {d.settings.autoPages
+            ? d.auto.waiting === 0
+              ? 'Every product has a page or is waiting for you.'
+              : d.auto.leftToday > 0
+                ? `Automatic pages: ${d.auto.writtenToday} written in the last 24 hours; the next one starts within a minute (${d.auto.waiting} products still without a page).`
+                : `Automatic pages: today's ${d.settings.pagesPerDay} are written; ${d.auto.waiting} products wait for the next days. Click "Write page" to write one now.`
+            : 'Automatic pages are off: click "Write page" on a product.'}
+          {' '}Finished pages appear under "Waiting for approval" and in Telegram.
+        </p>
+      )}
 
       <section className="grid gap-3 sm:grid-cols-4">
         {(['published', 'pending_approval', 'none', 'failed'] as const).map((k) => (
@@ -247,6 +295,7 @@ export default function WiseGuidePage() {
                   <div className="text-xs text-stone-500">
                     <span className={`badge ${STATUS[p.pageStatus]?.[1] || ''}`}>{STATUS[p.pageStatus]?.[0] || p.pageStatus}</span>
                     {p.pageError && <span className="ml-2 text-red-700 dark:text-red-400">{p.pageError}</span>}
+                    {p.pageStatus === 'writing' && p.stage && <span className="ml-2">{p.stage}</span>}
                     {p.lastPostAt && <span className="ml-2">Featured in a post {formatDateTime(p.lastPostAt)}</span>}
                   </div>
                 </div>

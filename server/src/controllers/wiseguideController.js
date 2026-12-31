@@ -13,9 +13,15 @@ async function view() {
   const d = await WiseGuide.getSingleton();
   const [counts, items] = await Promise.all([
     Product.aggregate([{ $match: { hidden: false } }, { $group: { _id: '$page.status', n: { $sum: 1 } } }]),
-    Product.find({ hidden: false }).sort({ 'page.status': 1, updatedAt: -1 }).limit(300).select('title slug brand price wgUrl images page.status page.title page.error page.generatedAt page.publishedAt page.questions lastPostAt').lean(),
+    Product.find({ hidden: false }).sort({ updatedAt: -1 }).limit(300).select('title slug brand price wgUrl images page.status page.title page.error page.stage page.startedAt page.generatedAt page.publishedAt page.questions lastPostAt createdAt').lean(),
   ]);
+  // What happens next on its own, so the admin can say when the next page is written.
+  const since = new Date(Date.now() - 86400000);
+  const writtenToday = await Product.countDocuments({ 'page.generatedAt': { $gte: since } });
+  const order = { writing: 0, pending_approval: 1, failed: 2, none: 3, published: 4, rejected: 5 };
+  items.sort((a, b) => (order[a.page?.status || 'none'] ?? 9) - (order[b.page?.status || 'none'] ?? 9));
   return {
+    auto: { writtenToday, leftToday: d.autoPages ? Math.max(0, d.pagesPerDay - writtenToday) : 0, waiting: counts.find((c) => (c._id || 'none') === 'none')?.n || 0 },
     settings: {
       enabled: d.enabled,
       baseUrl: d.baseUrl,
@@ -41,6 +47,8 @@ async function view() {
       pageStatus: p.page?.status || 'none',
       pageTitle: p.page?.title || '',
       pageError: p.page?.error || '',
+      stage: p.page?.stage || '',
+      startedAt: p.page?.startedAt || null,
       questions: (p.page?.questions || []).map((q) => q.question),
       generatedAt: p.page?.generatedAt || null,
       publishedAt: p.page?.publishedAt || null,

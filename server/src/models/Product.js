@@ -45,6 +45,9 @@ const productSchema = new mongoose.Schema(
       seoTitle: { type: String, default: '' },
       seoDescription: { type: String, default: '' },
       error: { type: String, default: '' },
+      // While writing: what is happening now, and since when (shown in the admin).
+      stage: { type: String, default: '' },
+      startedAt: Date,
       generatedAt: Date,
       publishedAt: Date,
       approvedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
