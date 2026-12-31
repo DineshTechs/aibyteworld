@@ -134,7 +134,6 @@
 }
 @media (max-width: 640px) {
   .prose a[title="See prices and details on WiseGuide"],
-@media (max-width: 640px) {
   .prose a[title="data-wg-box"],
   .wg-cta {
     display: flex;
@@ -143,10 +142,7 @@
 }
 
 /* "Quick pick" card after the first paragraph */
-.prose p:has(> a[title="Quick pick: see it on WiseGuide"]) ,
-}
-
-/* "Quick pick" card after the first paragraph */
+.prose p:has(> a[title="Quick pick: see it on WiseGuide"]),
 .prose p:has(> a[title="wg-top"]) {
   margin: 1.5rem 0;
   padding: 1rem 1.25rem;
@@ -255,8 +251,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .prose a[title="See prices and details on WiseGuide"],
-
-@media (prefers-reduced-motion: reduce) {
   .prose a[title="data-wg-box"],
   .wg-cta,
   .prose a[title="See prices and details on WiseGuide"]::after,
