@@ -30,6 +30,8 @@ const { fromApi, syncProducts } = await import('../src/services/wiseguide/client
 const pages = await import('../src/services/wiseguide/problemPages.js');
 const { renderHead, buildSitemap } = await import('../src/services/seoService.js');
 const { renderBody } = await import('../src/services/ssrBody.js');
+const { clientRouter } = await import('../src/routes/seo.js');
+const { default: express } = await import('express');
 
 const app = createApp();
 const tokens = {};
@@ -223,15 +225,18 @@ test('daily post: a real search question about a problem, featuring the product,
 });
 
 test('server-side page content: the article text is in the HTML the server sends', async () => {
+  // The app serves the built website only outside tests, so mount it here.
+  const web = express();
+  web.use(clientRouter());
   const author = await User.findOne({ role: 'admin' });
   await Article.create({ title: 'Why rooms get dusty', slug: 'why-rooms-get-dusty', content: '<p>Dust comes from outside air and fabric fibres.</p>', excerpt: 'Where dust comes from.', status: 'published', publishedAt: new Date(Date.now() - 60000), author: author._id });
-  const html = (await request(app).get('/blog/why-rooms-get-dusty').expect(200)).text;
+  const html = (await request(web).get('/blog/why-rooms-get-dusty').expect(200)).text;
   assert.match(html, /<div id="root"><div class="ssr-content">/);
   assert.match(html, /<h1>Why rooms get dusty<\/h1>/);
   assert.match(html, /Dust comes from outside air and fabric fibres\./);
-  const product = (await request(app).get('/products/air-purifier-p1').expect(200)).text;
+  const product = (await request(web).get('/products/air-purifier-p1').expect(200)).text;
   assert.match(product, /Problems it solves/);
   // Unknown pages stay empty (404).
-  const missing = await request(app).get('/blog/no-such-post').expect(404);
+  const missing = await request(web).get('/blog/no-such-post').expect(404);
   assert.match(missing.text, /<div id="root"><\/div>/);
 });
