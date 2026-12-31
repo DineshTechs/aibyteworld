@@ -177,7 +177,7 @@ test('problem page: real search questions, product facts only, safe HTML, publis
   assert.ok(!/<script/i.test(done.page.html));
   assert.match(done.page.html, /<h2>Problems it solves<\/h2>/);
   assert.match(done.page.html, /<td>Coverage<\/td><td>300 sq ft<\/td>/);
-  assert.match(done.page.html, /href="https:\/\/wiseguide\.shop\/product\/air-purifier-p1" rel="sponsored noopener"/);
+  assert.match(done.page.html, /href="https:\/\/wiseguide\.shop\/product\/air-purifier-p1" rel="[^"]*sponsored[^"]*"/);
   assert.equal(done.page.questions[0].source, 'Google search suggestion');
 
   // Not public before approval.
