@@ -236,12 +236,16 @@ test('daily post: a real search question about a problem, featuring the product,
 
   // The post always gets the product box with the WiseGuide link, once, before its sources.
   const author = await User.findOne({ role: 'admin' });
-  const post = await Article.create({ title: 'How to reduce dust in bedroom', slug: 'reduce-dust-bedroom', content: '<h2>Why</h2><p>Dust.</p><h2>Sources</h2><ol><li>x</li></ol>', status: 'pending_approval', author: author._id });
+  const post = await Article.create({ title: 'How to reduce dust in bedroom', slug: 'reduce-dust-bedroom', content: '<p>Dust is everywhere.</p><h2>Why</h2><p>Fabric sheds fibres.</p><h2>Fixes</h2><p>A CleanAir purifier helps.</p><h2>More tips</h2><p>Wash sheets.</p><h2>Sources</h2><ol><li>x</li></ol>', status: 'pending_approval', author: author._id });
   await ResearchJob.updateOne({ _id: job._id }, { $set: { article: post._id } });
   assert.equal(await box.addProductBox(job._id), true);
   const boxed = (await Article.findById(post._id).lean()).content;
   assert.match(boxed, /<a href="https:\/\/wiseguide\.shop\/product\/air-purifier-p1"[^>]*rel="[^"]*sponsored[^"]*"[^>]*>/);
   assert.ok(boxed.indexOf('wiseguide.shop') < boxed.indexOf('<h2>Sources'));
+  // Linked in four places: after the first paragraph, the first mention, the middle and the box.
+  for (const mark of ['wg-top', 'wg-inline', 'wg-middle', 'data-wg-box']) assert.ok(boxed.includes(`title="${mark}"`), mark);
+  assert.match(boxed, /<p>A <a [^>]*title="wg-inline"[^>]*>CleanAir<\/a> purifier helps\.<\/p>/);
+  assert.ok(boxed.indexOf('title="wg-top"') < boxed.indexOf('<h2>Why'));
   assert.equal(await box.addProductBox(job._id), false);
 
   // The scheduler starts it once a day at the chosen time.

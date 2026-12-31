@@ -126,6 +126,7 @@ export function pageHtml(p, page) {
     '<h2>Problems it solves</h2>',
     ...page.problems.map((x) => `<h3>${esc(x.problem)}</h3><p>${esc(x.how)}</p>`),
   ];
+  if (p.wgUrl) parts.push(`<p><strong>Want it?</strong> <a href="${esc(p.wgUrl)}" rel="sponsored noopener" target="_blank">See ${esc(p.title)} on WiseGuide</a>.</p>`);
   if (p.specifications?.length) {
     parts.push('<h2>Key specifications</h2><table><thead><tr><th>Specification</th><th>Details</th></tr></thead><tbody>');
     parts.push(...p.specifications.slice(0, 12).map((s) => `<tr><td>${esc(s.name)}</td><td>${esc(s.value)}</td></tr>`));
