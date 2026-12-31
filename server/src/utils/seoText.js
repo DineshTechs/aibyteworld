@@ -113,3 +113,37 @@ export function repairTitle(title, others = [], max = 60) {
 export const looksCut = (title, others = []) => repairTitle(title, others).cut;
 
 export const tidySpacing = tidy;
+
+const escRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * A title or heading without the target country's name: "A Practical Guide
+ * for India" becomes "A Practical Guide", "Hair Oiling in India: Mistakes"
+ * becomes "Hair Oiling: Mistakes". The adjective ("Indian hair") stays.
+ */
+export function withoutCountry(text, country) {
+  const s = String(text || '');
+  const c = String(country || '').trim();
+  if (!c || !new RegExp(`\\b${escRe(c)}\\b`, 'i').test(s)) return s;
+  const C = `(?:the\\s+)?${escRe(c)}(?![\\p{L}])`;
+  let out = s
+    .replace(new RegExp(`\\s*[(\\[]\\s*${C}\\s*[)\\]]`, 'giu'), '')
+    .replace(new RegExp(`\\s*(?:\\b(?:in|for|across|from|of|to|within|around)\\s+)${C}(?:'s)?`, 'giu'), '')
+    .replace(new RegExp(`\\s*[–—|,:-]\\s*${C}\\s*$`, 'giu'), '')
+    .replace(new RegExp(`^${C}(?:'s)?\\s*[:–—|-]?\\s*`, 'iu'), '')
+    .replace(new RegExp(`\\b${C}(?:'s)?\\s+`, 'giu'), '');
+  out = dropDangling(tidy(out)).replace(/^[\s:–—|,-]+/u, '');
+  return out.length >= 8 ? out.charAt(0).toUpperCase() + out.slice(1) : s;
+}
+
+/** The post's headings (h1–h4) without the country's name. */
+export function headingsWithoutCountry(html, country) {
+  if (!country) return String(html || '');
+  return String(html || '').replace(/(<h([1-4])\b[^>]*>)([\s\S]*?)(<\/h\2>)/gi, (m, open, _n, inner, close) => {
+    if (/<[^>]+>/.test(inner)) {
+      // Headings with markup inside: only change their text parts.
+      return open + inner.split(/(<[^>]+>)/).map((p) => (p.startsWith('<') ? p : withoutCountry(p, country) || p)).join('') + close;
+    }
+    return open + withoutCountry(inner, country) + close;
+  });
+}

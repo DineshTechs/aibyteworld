@@ -5,7 +5,7 @@ import { AiError, withRetry } from '../../integrations/ai/errors.js';
 import { stripFences } from '../../integrations/ai/gemini.js';
 import { Article, Category, ResearchJob, ResearchSource, SiteSettings } from '../../models/index.js';
 import { excerptFrom, htmlToText, makeSlug, plainText, readingTimeMinutes, sanitizeArticleHtml, uniqueSlug, withoutCitationMarks } from '../../utils/content.js';
-import { descriptionFromText, repairTitle, smartDescription, smartTitle } from '../../utils/seoText.js';
+import { descriptionFromText, headingsWithoutCountry, repairTitle, smartDescription, smartTitle, withoutCountry } from '../../utils/seoText.js';
 import { extractPageMeta, safeFetch } from '../../utils/safeFetch.js';
 import { logActivity } from '../activityService.js';
 import { applyCitations } from './citations.js';
@@ -581,6 +581,16 @@ export async function runPipeline(jobId) {
       });
       if (linked.added.length) job.draftHtml = sanitizeArticleHtml(linked.html);
       const linkNote = linked.added.length ? ` · ${linked.added.length} internal link${linked.added.length === 1 ? '' : 's'} added` : '';
+      // The target country shapes the content, never the title or headings.
+      const country = job.input.country;
+      if (country) {
+        job.plan.title = withoutCountry(job.plan.title, country);
+        job.draftHtml = headingsWithoutCountry(job.draftHtml, country);
+        if (job.seo?.title) job.seo.title = withoutCountry(job.seo.title, country);
+        if (job.seo?.ogTitle) job.seo.ogTitle = withoutCountry(job.seo.ogTitle, country);
+        job.markModified?.('plan');
+        job.markModified?.('seo');
+      }
       const text = htmlToText(job.draftHtml);
       const seo = job.seo || {};
       const status = job.autopilot?.enabled ? 'pending_approval' : settings.resultStatus;

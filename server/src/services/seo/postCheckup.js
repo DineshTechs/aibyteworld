@@ -1,7 +1,7 @@
 import { logger } from '../../config/logger.js';
 import { Article, SiteSettings } from '../../models/index.js';
 import { excerptFrom, htmlToText, sanitizeArticleHtml, withoutCitationMarks } from '../../utils/content.js';
-import { descriptionFromText, looksCut, repairTitle, smartDescription, smartTitle, tidySpacing } from '../../utils/seoText.js';
+import { descriptionFromText, headingsWithoutCountry, looksCut, repairTitle, smartDescription, smartTitle, tidySpacing, withoutCountry } from '../../utils/seoText.js';
 import { extractFaq, readability } from '../../utils/writingQuality.js';
 import { logActivity } from '../activityService.js';
 import { guessCategories } from '../categories.js';
@@ -71,7 +71,7 @@ export function coverInfo(img) {
  * issue says whether it is fixed automatically ("auto"), needs a refresh
  * ("refresh") or the editor ("manual").
  */
-export function auditPost(a, { now = new Date() } = {}) {
+export function auditPost(a, { now = new Date(), country = '' } = {}) {
   const issues = [];
   const set = {};
   const add = (code, severity, message, fix = 'manual') => issues.push({ code, severity, message, fix });
@@ -80,10 +80,28 @@ export function auditPost(a, { now = new Date() } = {}) {
   const kw = String(a.seo?.focusKeyword || '').trim();
   const kwl = kw.toLowerCase();
 
+  // The site's country belongs in the content, not in the title or headings.
+  if (country) {
+    const changes = {};
+    const t = withoutCountry(a.title, country);
+    if (t !== a.title) changes.title = t;
+    for (const k of ['title', 'ogTitle']) {
+      const v = a.seo?.[k];
+      const w = v ? withoutCountry(v, country) : v;
+      if (w !== v) changes[`seo.${k}`] = w;
+    }
+    const html = headingsWithoutCountry(a.content, country);
+    if (html !== a.content) changes.content = html;
+    if (Object.keys(changes).length) {
+      Object.assign(set, changes);
+      add('country_heading', 'medium', `"${country}" was taken out of the ${['title', 'search title', 'headings'].filter((_, i) => [changes.title, changes['seo.title'] || changes['seo.ogTitle'], changes.content][i]).join(', ')}.`, 'auto');
+    }
+  }
+
   // Search title
-  const seoTitle = a.seo?.title || '';
+  const seoTitle = set['seo.title'] || a.seo?.title || '';
   if (!seoTitle) {
-    set['seo.title'] = smartTitle(a.title, 60);
+    set['seo.title'] = smartTitle(set.title || a.title, 60);
     add('seo_title_missing', 'high', 'No search title; one was made from the post title.', 'auto');
   } else {
     const repaired = repairTitle(seoTitle, [a.seo?.ogTitle, a.title]);
@@ -118,11 +136,12 @@ export function auditPost(a, { now = new Date() } = {}) {
   }
 
   // Text: stray spaces before punctuation, FAQ, excerpt
-  const tidy = tidyHtmlSpacing(a.content);
+  const base = set.content || a.content;
+  const tidy = tidyHtmlSpacing(base);
   const alt = fillMissingAlt(tidy, a.title);
-  if (alt.html !== a.content) {
+  if (alt.html !== base) {
     set.content = sanitizeArticleHtml(alt.html);
-    if (tidy !== a.content) add('spacing', 'low', 'Stray spaces before punctuation (left by removed citation numbers) were removed.', 'auto');
+    if (tidy !== base) add('spacing', 'low', 'Stray spaces before punctuation (left by removed citation numbers) were removed.', 'auto');
     if (alt.count) add('image_alt', 'medium', `${alt.count} image(s) had no alt text; the nearest heading was used.`, 'auto');
   }
   const faq = extractFaq(set.content || a.content);
@@ -185,7 +204,8 @@ export const scoreOf = (issues, fixedCodes = new Set()) => Math.max(0, 100 - iss
 export async function checkupPost(articleId, { autoFix = true, user = null, now = new Date() } = {}) {
   const a = await Article.findById(articleId).lean();
   if (!a) return null;
-  const { issues, fixes } = auditPost(a, { now });
+  const country = (await SiteSettings.getSingleton()).autopilot?.country || '';
+  const { issues, fixes } = auditPost(a, { now, country });
   const fixed = [];
   const notes = [];
   if (autoFix) {

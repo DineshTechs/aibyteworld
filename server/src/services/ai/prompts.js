@@ -27,7 +27,7 @@ const describeInput = (input, today) =>
     `Topic: ${input.topic}`,
     input.primaryKeyword && `Primary keyword: ${input.primaryKeyword}`,
     input.secondaryKeywords?.length && `Secondary keywords: ${input.secondaryKeywords.join(', ')}`,
-    input.country && `Target country: ${input.country}`,
+    input.country && `Target country: ${input.country} (write for readers there, but never put "${input.country}" in the title, the headings or the search title)`,
     `Language: ${input.language || 'English'}`,
     input.audience && `Target audience: ${input.audience}`,
     `Article length: about ${input.length} words`,

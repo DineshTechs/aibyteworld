@@ -321,3 +321,20 @@ test('trending problem: a searched-for problem, WiseGuide imports a product, its
   const again = await trending.startTrendingProblem();
   assert.equal(again.ok, false);
 });
+
+test('no country name in titles and headings', async () => {
+  const { withoutCountry, headingsWithoutCountry } = await import('../src/utils/seoText.js');
+  assert.equal(withoutCountry('Best Scalp Massager with Oil Dispenser: A Practical Guide for India', 'India'), 'Best Scalp Massager with Oil Dispenser: A Practical Guide');
+  assert.equal(withoutCountry('The Everyday Oiling Problem in India', 'India'), 'The Everyday Oiling Problem');
+  assert.equal(withoutCountry("India's Best Air Purifiers for Dust", 'India'), 'Best Air Purifiers for Dust');
+  assert.equal(withoutCountry('Indian Hair Care Basics', 'India'), 'Indian Hair Care Basics');
+  assert.equal(withoutCountry('India', 'India'), 'India');
+  assert.equal(headingsWithoutCountry('<h2>Damp Walls in India</h2><p>Common in India.</p>', 'India'), '<h2>Damp Walls</h2><p>Common in India.</p>');
+  const { auditPost } = await import('../src/services/seo/postCheckup.js');
+  const r = auditPost({ title: 'Hair Oiling Guide for India', content: '<p>Text in India.</p><h2>Tips in India</h2><p>More.</p>', seo: { title: 'Hair Oiling Guide for India', ogTitle: '' } }, { country: 'India' });
+  assert.equal(r.fixes.title, 'Hair Oiling Guide');
+  assert.equal(r.fixes['seo.title'], 'Hair Oiling Guide');
+  assert.match(r.fixes.content, /<h2>Tips<\/h2>/);
+  assert.match(r.fixes.content, /Text in India\./);
+  assert.ok(r.issues.some((i) => i.code === 'country_heading' && i.fix === 'auto'));
+});
