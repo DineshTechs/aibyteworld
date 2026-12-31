@@ -243,9 +243,11 @@ test('daily post: a real search question about a problem, featuring the product,
   assert.match(boxed, /<a href="https:\/\/wiseguide\.shop\/product\/air-purifier-p1"[^>]*rel="[^"]*sponsored[^"]*"[^>]*>/);
   assert.ok(boxed.indexOf('wiseguide.shop') < boxed.indexOf('<h2>Sources'));
   // Linked in four places: after the first paragraph, the first mention, the middle and the box.
-  for (const mark of ['wg-top', 'wg-inline', 'wg-middle', 'data-wg-box']) assert.ok(boxed.includes(`title="${mark}"`), mark);
-  assert.match(boxed, /<p>A <a [^>]*title="wg-inline"[^>]*>CleanAir<\/a> purifier helps\.<\/p>/);
-  assert.ok(boxed.indexOf('title="wg-top"') < boxed.indexOf('<h2>Why'));
+  for (const mark of Object.values(box.MARKS)) assert.ok(boxed.includes(`title="${mark}"`), mark);
+  assert.match(boxed, /<p>A <a [^>]*title="See it on WiseGuide"[^>]*>CleanAir<\/a> purifier helps\.<\/p>/);
+  assert.ok(boxed.indexOf(`title="${box.MARKS.top}"`) < boxed.indexOf('<h2>Why'));
+  // Posts with the earlier markers get readable titles.
+  assert.match(box.withProductLinks('<p>x</p><p><a href="https://wiseguide.shop/product/a" title="data-wg-box">b</a></p>', { title: 'Zz', wgUrl: 'https://wiseguide.shop/product/a' }), /title="See prices and details on WiseGuide"/);
   assert.equal(await box.addProductBox(job._id), false);
 
   // The scheduler starts it once a day at the chosen time.

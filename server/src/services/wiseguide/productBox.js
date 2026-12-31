@@ -14,7 +14,16 @@ import { sanitizeArticleHtml } from '../../utils/content.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const WG_LINK = /https:\/\/wiseguide\.shop\/product\/[a-z0-9-]+/i;
-export const MARKS = { top: 'wg-top', inline: 'wg-inline', middle: 'wg-middle', box: 'data-wg-box' };
+// The titles double as the hover text, and the site's stylesheet styles the links by them.
+export const MARKS = {
+  top: 'Quick pick: see it on WiseGuide',
+  inline: 'See it on WiseGuide',
+  middle: 'Check it on WiseGuide',
+  box: 'See prices and details on WiseGuide',
+  image: 'See this product on WiseGuide',
+};
+// Markers used by posts written before the links had readable titles.
+const OLD = { 'wg-top': MARKS.top, 'wg-inline': MARKS.inline, 'wg-middle': MARKS.middle, 'data-wg-box-image': MARKS.image, 'data-wg-box': MARKS.box };
 export const BOX_MARK = MARKS.box;
 
 const link = (p, mark, inner) => `<a href="${esc(p.wgUrl)}" rel="sponsored noopener" target="_blank" title="${mark}">${inner}</a>`;
@@ -25,9 +34,9 @@ export function productBoxHtml(p) {
   return [
     '<hr>',
     `<h3>A product that can help: ${esc(p.title)}</h3>`,
-    img?.url ? `<figure>${link(p, `${MARKS.box}-image`, `<img src="${esc(img.url)}" alt="${esc(img.alt || p.title)}">`)}<figcaption>${esc(p.title)}</figcaption></figure>` : '',
+    img?.url ? `<figure>${link(p, MARKS.image, `<img src="${esc(img.url)}" alt="${esc(img.alt || p.title)}">`)}<figcaption>${esc(p.title)}</figcaption></figure>` : '',
     p.shortDescription ? `<p>${esc(p.shortDescription)}</p>` : '',
-    `<p>${link(p, MARKS.box, '<strong>See prices and details on WiseGuide →</strong>')}</p>`,
+    `<p>${link(p, MARKS.box, '<strong>🛒 See prices on WiseGuide →</strong>')}</p>`,
     '<p><em>These links go to WiseGuide, a shopping guide site we are connected with. Check the price and details there before you buy.</em></p>',
     '<hr>',
   ].join('');
@@ -74,6 +83,7 @@ export function withProductLinks(content, p) {
   const original = String(content || '');
   let html = original;
   if (!p?.wgUrl) return html;
+  for (const [old, mark] of Object.entries(OLD)) html = html.split(`title="${old}"`).join(`title="${mark}"`);
   if (!has(html, MARKS.box)) {
     const box = productBoxHtml(p);
     const at = html.search(/<h2[^>]*>\s*(sources|references|frequently asked|faq)/i);
@@ -86,7 +96,7 @@ export function withProductLinks(content, p) {
   }
   if (!has(html, MARKS.middle)) {
     // Before a section heading near the middle of the post (not before the box or sources).
-    const boxAt = html.indexOf(`title="${MARKS.box}`) >= 0 ? html.lastIndexOf('<hr', html.indexOf(`title="${MARKS.box}`)) : html.length;
+    const boxAt = html.indexOf(`title="${MARKS.image}"`) >= 0 || html.indexOf(`title="${MARKS.box}"`) >= 0 ? html.lastIndexOf('<hr', Math.max(html.indexOf(`title="${MARKS.image}"`), html.indexOf(`title="${MARKS.box}"`))) : html.length;
     const heads = [...html.matchAll(/<h2[^>]*>/gi)].map((m) => m.index).filter((i) => i > html.indexOf(`title="${MARKS.top}"`) && i < boxAt);
     if (heads.length >= 2) {
       const at = heads[Math.floor(heads.length / 2)];

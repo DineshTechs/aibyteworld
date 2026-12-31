@@ -126,7 +126,7 @@ export function pageHtml(p, page) {
     '<h2>Problems it solves</h2>',
     ...page.problems.map((x) => `<h3>${esc(x.problem)}</h3><p>${esc(x.how)}</p>`),
   ];
-  if (p.wgUrl) parts.push(`<p><strong>Want it?</strong> <a href="${esc(p.wgUrl)}" rel="sponsored noopener" target="_blank">See ${esc(p.title)} on WiseGuide</a>.</p>`);
+  if (p.wgUrl) parts.push(`<p>Looking for a ready option? <a href="${esc(p.wgUrl)}" rel="sponsored noopener" target="_blank" title="Check it on WiseGuide">Check ${esc(p.title)} on WiseGuide</a></p>`);
   if (p.specifications?.length) {
     parts.push('<h2>Key specifications</h2><table><thead><tr><th>Specification</th><th>Details</th></tr></thead><tbody>');
     parts.push(...p.specifications.slice(0, 12).map((s) => `<tr><td>${esc(s.name)}</td><td>${esc(s.value)}</td></tr>`));
@@ -139,7 +139,7 @@ export function pageHtml(p, page) {
   }
   if (page.limits) parts.push('<h2>Who it is not for</h2>', `<p>${esc(page.limits)}</p>`);
   parts.push('<h2>Frequently asked questions</h2>', ...page.questions.map((q) => `<h3>${esc(q.question)}</h3><p>${esc(q.answer)}</p>`));
-  if (p.wgUrl) parts.push(`<p><a href="${esc(p.wgUrl)}" rel="sponsored noopener" target="_blank">See prices and full details on WiseGuide</a></p>`);
+  if (p.wgUrl) parts.push(`<p><a href="${esc(p.wgUrl)}" rel="sponsored noopener" target="_blank" title="See prices and details on WiseGuide"><strong>🛒 See prices on WiseGuide →</strong></a></p>`);
   return sanitizeArticleHtml(parts.join('\n'));
 }
 

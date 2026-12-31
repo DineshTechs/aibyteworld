@@ -70,9 +70,11 @@ export function ProductPage() {
       <p className="mb-6 text-sm text-stone-500">Updated {formatDate(item.page.updatedAt || item.page.publishedAt)} · Based on the product details listed on WiseGuide</p>
       {img && <img src={img.url} alt={img.alt || item.title} className="mb-6 max-h-96 w-full rounded-lg bg-white object-contain p-4" />}
       {item.wgUrl && (
-        <a href={item.wgUrl} target="_blank" rel="sponsored noopener" className="btn btn-primary mb-8">
-          See prices on WiseGuide
-        </a>
+        <div className="mb-8">
+          <a href={item.wgUrl} target="_blank" rel="sponsored noopener" className="wg-cta">
+            🛒 See prices on WiseGuide →
+          </a>
+        </div>
       )}
       <div className={PROSE} dangerouslySetInnerHTML={{ __html: html }} />
       <p className="mt-8 text-xs text-stone-500">This page may contain links to a shopping site we are connected with. Check the price and details on the shop before you buy.</p>
