@@ -3,6 +3,7 @@ import { Product, WiseGuide } from '../models/index.js';
 import { logActivity } from '../services/activityService.js';
 import { connection, syncProducts, wgGet } from '../services/wiseguide/client.js';
 import { decideProductPage, startDailyPost, writeProductPage } from '../services/wiseguide/problemPages.js';
+import { startTrendingProblem } from '../services/wiseguide/trending.js';
 import { encryptSecret } from '../utils/crypto.js';
 import { asyncHandler, badRequest, notFound } from '../utils/http.js';
 
@@ -23,7 +24,9 @@ async function view() {
       autoPages: d.autoPages,
       pagesPerDay: d.pagesPerDay,
       dailyPost: { enabled: d.dailyPost?.enabled || false, time: d.dailyPost?.time || '17:00', lastResult: d.dailyPost?.lastResult || '' },
+      trend: { enabled: d.trend?.enabled || false, time: d.trend?.time || '10:00', store: d.trend?.store || 'amazon', lastResult: d.trend?.lastResult || '' },
     },
+    trends: [...(d.trends || [])].reverse().slice(0, 15).map((t) => ({ id: String(t._id), day: t.day, problem: t.problem, question: t.question, keyword: t.keyword, source: t.source, status: t.status, note: t.note, product: t.product ? String(t.product) : null, at: t.at })),
     lastSyncAt: d.lastSyncAt || null,
     lastResult: d.lastResult,
     counts: Object.fromEntries(counts.map((c) => [c._id || 'none', c.n])),
@@ -55,6 +58,7 @@ export const settingsSchema = z.object({
   autoPages: z.boolean(),
   pagesPerDay: z.number().int().min(0).max(20),
   dailyPost: z.object({ enabled: z.boolean(), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM') }),
+  trend: z.object({ enabled: z.boolean(), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM'), store: z.enum(['amazon', 'flipkart']) }).optional(),
 });
 
 export const updateWiseGuide = asyncHandler(async (req, res) => {
@@ -63,6 +67,7 @@ export const updateWiseGuide = asyncHandler(async (req, res) => {
   Object.assign(d, { enabled: b.enabled, baseUrl: b.baseUrl.replace(/\/+$/, ''), autoPages: b.autoPages, pagesPerDay: b.pagesPerDay });
   d.dailyPost.enabled = b.dailyPost.enabled;
   d.dailyPost.time = b.dailyPost.time;
+  if (b.trend) Object.assign(d.trend, b.trend);
   if (b.apiKey) {
     d.apiKey = encryptSecret(b.apiKey);
     d.apiKeyHint = b.apiKey.slice(-4);
@@ -121,6 +126,13 @@ export const dailyPostNow = asyncHandler(async (req, res) => {
   if (!r.ok) throw badRequest(r.text);
   await logActivity(req, 'wiseguide.daily_post', { summary: r.text });
   res.status(201).json({ message: r.text, jobId: String(r.job._id) });
+});
+
+export const trendNow = asyncHandler(async (req, res) => {
+  const r = await startTrendingProblem().catch((err) => ({ ok: false, text: err.message }));
+  await logActivity(req, 'wiseguide.trend', { summary: `Trending problem: ${r.text}`.slice(0, 300) });
+  if (!r.ok) throw badRequest(r.text);
+  res.status(201).json({ message: r.text, ...(await view()) });
 });
 
 // ---------- Public ----------

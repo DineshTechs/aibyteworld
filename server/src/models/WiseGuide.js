@@ -22,6 +22,38 @@ const wiseGuideSchema = new mongoose.Schema(
       lastDay: { type: String, default: '' },
       lastResult: { type: String, default: '' },
     },
+    // Daily trending problem: find a problem people are searching about, the
+    // kind of product that solves it, ask WiseGuide to import one, then write
+    // its page here (waiting for approval). Needs a key with the import scope.
+    trend: {
+      enabled: { type: Boolean, default: false },
+      time: { type: String, default: '10:00' }, // Autopilot time zone
+      store: { type: String, enum: ['amazon', 'flipkart'], default: 'amazon' },
+      lastDay: { type: String, default: '' },
+      lastResult: { type: String, default: '' },
+    },
+    trends: {
+      type: [
+        new mongoose.Schema(
+          {
+            day: String,
+            problem: String,
+            question: String, // the real search question the page answers first
+            keyword: String, // what WiseGuide searched the store for
+            source: String, // where the trend was seen
+            status: { type: String, enum: ['importing', 'waiting_publish', 'writing', 'page_written', 'failed'], default: 'importing' },
+            jobId: String,
+            wgProductId: String,
+            product: { type: mongoose.Schema.Types.ObjectId, ref: 'Product' },
+            note: String,
+            told: { type: Boolean, default: false },
+            at: { type: Date, default: Date.now },
+          },
+          { _id: true },
+        ),
+      ],
+      default: [],
+    },
   },
   { timestamps: true },
 );

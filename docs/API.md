@@ -257,9 +257,10 @@ Admin (`staff` = admin or editor):
 | Method | Path | Who | Notes |
 | --- | --- | --- | --- |
 | GET | `/api/admin/wiseguide` | staff | Settings (the key is never returned, only `hasKey` and `apiKeyHint`), counts, products |
-| PUT | `/api/admin/wiseguide` | admin | `{ enabled, baseUrl (https), apiKey?, autoPages, pagesPerDay 0-20, dailyPost: { enabled, time HH:MM } }` |
+| PUT | `/api/admin/wiseguide` | admin | `{ enabled, baseUrl (https), apiKey?, autoPages, pagesPerDay 0-20, dailyPost: { enabled, time HH:MM }, trend?: { enabled, time HH:MM, store: amazon|flipkart } }` |
 | POST | `/api/admin/wiseguide/test` | admin | Checks the key: `{ ok, message }` |
 | POST | `/api/admin/wiseguide/sync` | admin | `{ full? }`: copies products from WiseGuide |
+| POST | `/api/admin/wiseguide/trend` | admin | Finds today's trending problem now and asks WiseGuide to import a product for it |
 | POST | `/api/admin/wiseguide/daily-post` | staff | Starts today's problem-solving post (an AI job that waits for approval) |
 | GET | `/api/admin/wiseguide/products/:id` | staff | Page preview |
 | POST | `/api/admin/wiseguide/products/:id/write` | staff | Writes the page (202; it continues in the background) |

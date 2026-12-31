@@ -16,15 +16,16 @@ export async function connection() {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export async function wgGet(path, { key, base }) {
+export async function wgGet(path, conn, { method = 'GET', body } = {}) {
+  const { key, base } = conn;
   if (!key) throw new ApiError('No WiseGuide API key is saved. Add one in the admin → WiseGuide.');
   for (let attempt = 0; ; attempt += 1) {
     try {
       // eslint-disable-next-line no-await-in-loop
-      const { data } = await apiFetch('WiseGuide', `${base}${path}`, { headers: { Authorization: `Bearer ${key}` }, timeoutMs: 30000 });
+      const { data } = await apiFetch('WiseGuide', `${base}${path}`, { method, body, headers: { Authorization: `Bearer ${key}` }, timeoutMs: method === 'GET' ? 30000 : 90000 });
       return data;
     } catch (err) {
-      if (err.status === 429 && attempt < 2) {
+      if (err.status === 429 && attempt < 2 && method === 'GET') {
         // eslint-disable-next-line no-await-in-loop
         await sleep(30000);
         continue;
@@ -67,12 +68,13 @@ export function fromApi(p) {
   };
 }
 
-async function upsert(p, now) {
+export async function upsert(p, now = new Date()) {
   const doc = fromApi(p);
   // A slug used by another WiseGuide product here keeps its id at the end.
   const clash = await Product.exists({ slug: doc.slug, wgId: { $ne: doc.wgId } });
   if (clash) doc.slug = `${doc.slug}-${doc.wgId.slice(-6)}`;
   await Product.updateOne({ wgId: doc.wgId }, { $set: { ...doc, syncedAt: now } }, { upsert: true });
+  return Product.findOne({ wgId: doc.wgId });
 }
 
 /**

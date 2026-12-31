@@ -386,6 +386,14 @@ Admin → **WiseGuide Products** connects the site to your shop at wiseguide.sho
 
 **Daily problem-solving post.** Turn it on and choose a time (in Autopilot's time zone). Each day the site picks the product that was featured longest ago, takes a real search question about a problem it solves, and starts an AI article that answers the question and presents the product as one option, with a link to it. The article waits for approval like every AI post. **Write today's post now** starts one at once.
 
+**Daily trending problem → new product.** This is off until you turn it on. Each day at the chosen time the site does four things:
+1. It looks for problems people are dealing with this week (news found by Tavily or a web-search model).
+2. It keeps only problems people really search for (Google's suggestions) that a product can help with.
+3. It asks WiseGuide to import the best-rated matching product from Amazon or Flipkart.
+4. Once WiseGuide has published that product, it writes the product's problem-solving page here. The page answers the trending question first and waits for your approval.
+
+Products that WiseGuide keeps as drafts get no page (they would have no working buy link). Telegram tells you to publish them on WiseGuide. If a matching product is already here, it is used instead of importing a new one. This needs a WiseGuide key made with **Can ask you to import new products** (WiseGuide → Product API), which needs WiseGuide's import API (`POST /api/v1/imports`).
+
 **Server-side page content.** The server now sends the readable content of the home page, blog, posts, categories, tags and product pages in the HTML. Search engines and link previews that don't run JavaScript can read it. Readers still see the normal app. This makes the pages easier to crawl, but it doesn't guarantee rankings.
 
 ## Roles

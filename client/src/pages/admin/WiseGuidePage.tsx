@@ -5,10 +5,13 @@ import { useUi } from '../../context/UiContext';
 import { useFetch } from '../../hooks/useFetch';
 import { api, errorMessage } from '../../services/api';
 
-type Settings = { enabled: boolean; baseUrl: string; hasKey: boolean; apiKeyHint: string; autoPages: boolean; pagesPerDay: number; dailyPost: { enabled: boolean; time: string; lastResult: string } };
+type Settings = { enabled: boolean; baseUrl: string; hasKey: boolean; apiKeyHint: string; autoPages: boolean; pagesPerDay: number; dailyPost: { enabled: boolean; time: string; lastResult: string }; trend: { enabled: boolean; time: string; store: 'amazon' | 'flipkart'; lastResult: string } };
+type Trend = { id: string; day: string; problem: string; question: string; keyword: string; source: string; status: string; note: string; product: string | null; at: string };
 type Item = { id: string; title: string; slug: string; brand: string; wgUrl: string; image: string; pageStatus: string; pageTitle: string; pageError: string; questions: string[]; generatedAt: string | null; publishedAt: string | null; lastPostAt: string | null };
-type View = { settings: Settings; lastSyncAt: string | null; lastResult: string; counts: Record<string, number>; items: Item[] };
+type View = { settings: Settings; trends: Trend[]; lastSyncAt: string | null; lastResult: string; counts: Record<string, number>; items: Item[] };
 type Preview = { item: { id: string; title: string; slug: string; page: { title: string; html: string; questions: { question: string; source: string }[] } } };
+
+const TREND: Record<string, string> = { importing: 'Importing on WiseGuide', waiting_publish: 'Draft on WiseGuide', writing: 'Writing page', page_written: 'Page written', failed: 'Failed' };
 
 const STATUS: Record<string, [string, string]> = {
   none: ['No page yet', 'bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-300'],
@@ -54,7 +57,7 @@ export default function WiseGuidePage() {
     call('save', async () => {
       if (!form) return;
       const { hasKey: _h, apiKeyHint: _k, ...rest } = form;
-      const r = await api.put<View>('/admin/wiseguide', { ...rest, dailyPost: { enabled: form.dailyPost.enabled, time: form.dailyPost.time }, ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}) });
+      const r = await api.put<View>('/admin/wiseguide', { ...rest, dailyPost: { enabled: form.dailyPost.enabled, time: form.dailyPost.time }, trend: { enabled: form.trend.enabled, time: form.trend.time, store: form.trend.store }, ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}) });
       view.setData(r);
       setForm(r.settings);
       setApiKey('');
@@ -88,6 +91,12 @@ export default function WiseGuidePage() {
     call(id, async () => {
       const r = await api.get<Preview>(`/admin/wiseguide/products/${id}`);
       setPreview(r.item);
+    });
+  const trendNow = () =>
+    call('trend', async () => {
+      const r = await api.post<View & { message: string }>('/admin/wiseguide/trend', {});
+      view.setData(r);
+      toast(r.message);
     });
   const dailyNow = () =>
     call('daily', async () => {
@@ -152,6 +161,20 @@ export default function WiseGuidePage() {
             (Autopilot's time zone), write a post answering a real search question, featuring one product. It waits for approval like every AI post.
           </label>
           {form.dailyPost.lastResult && <p className="text-xs text-stone-500">Last: {form.dailyPost.lastResult}</p>}
+          <h2 className="pt-2 font-sans text-base font-semibold">Daily trending problem → new product</h2>
+          <label className="flex flex-wrap items-center gap-2 text-sm">
+            <input type="checkbox" checked={form.trend.enabled} disabled={!isAdmin} onChange={(e) => setForm({ ...form, trend: { ...form.trend, enabled: e.target.checked } })} />
+            Every day at
+            <input type="time" className="input w-32" value={form.trend.time} disabled={!isAdmin} onChange={(e) => setForm({ ...form, trend: { ...form.trend, time: e.target.value || '10:00' } })} />
+            find a problem people are searching about this week, ask WiseGuide to import a product from
+            <select className="input w-32" value={form.trend.store} disabled={!isAdmin} onChange={(e) => setForm({ ...form, trend: { ...form.trend, store: e.target.value as 'amazon' | 'flipkart' } })}>
+              <option value="amazon">Amazon</option>
+              <option value="flipkart">Flipkart</option>
+            </select>
+            that solves it, and write its page here once WiseGuide has published it (the page waits for your approval).
+          </label>
+          <p className="text-xs text-stone-500">Needs a WiseGuide key made with "Can ask you to import new products". Whether WiseGuide publishes the import or keeps it as a draft follows WiseGuide's Publishing settings.</p>
+          {form.trend.lastResult && <p className="text-xs text-stone-500">Last: {form.trend.lastResult}</p>}
           <div className="flex flex-wrap gap-2">
             {isAdmin && (
               <button type="button" className="btn btn-sm btn-primary" disabled={busy === 'save'} onClick={save}>
@@ -168,10 +191,46 @@ export default function WiseGuidePage() {
                 Full sync
               </button>
             )}
+            {isAdmin && (
+              <button type="button" className="btn btn-sm" disabled={busy === 'trend' || !d.settings.hasKey} onClick={trendNow}>
+                {busy === 'trend' ? 'Searching… (up to 2 minutes)' : 'Find a trending problem now'}
+              </button>
+            )}
             <button type="button" className="btn btn-sm" disabled={busy === 'daily' || d.items.length === 0} onClick={dailyNow}>
               {busy === 'daily' ? 'Starting…' : "Write today's post now"}
             </button>
           </div>
+        </section>
+      )}
+
+      {d.trends.length > 0 && (
+        <section className="card overflow-hidden p-0">
+          <h2 className="border-b border-stone-100 p-4 font-sans text-base font-semibold dark:border-stone-800">Trending problems</h2>
+          <ul className="divide-y divide-stone-100 dark:divide-stone-800">
+            {d.trends.map((t) => (
+              <li key={t.id} className="p-4 text-sm">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="badge bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-300">{TREND[t.status] || t.status}</span>
+                  <span className="font-medium">{t.question}</span>
+                  <span className="text-xs text-stone-500">
+                    {t.day} · searched the store for "{t.keyword}"
+                  </span>
+                </div>
+                <div className="mt-1 text-xs text-stone-500">
+                  {t.problem}
+                  {/^https?:\/\//.test(t.source) && (
+                    <>
+                      {' · '}
+                      <a href={t.source} target="_blank" rel="noopener noreferrer" className="underline">
+                        source
+                      </a>
+                    </>
+                  )}
+                  {t.note && ` · ${t.note}`}
+                </div>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 

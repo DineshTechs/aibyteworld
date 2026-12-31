@@ -94,7 +94,7 @@ export const pageSchema = z.object({
   seoDescription: z.string().min(50).max(200),
 });
 
-export function pagePrompt(p, questions) {
+export function pagePrompt(p, questions, focus = '') {
   return {
     system: [
       'You write helpful, honest product pages for Indian shoppers about the problems a product solves.',
@@ -107,6 +107,7 @@ export function pagePrompt(p, questions) {
       'PRODUCT FACTS (from WiseGuide):',
       facts(p),
       '',
+      focus ? `MAIN PROBLEM (trending now): "${focus}". Answer it first, as the first question, if the facts show the product helps; if they do not, say so honestly.\n` : '',
       'REAL SEARCH QUESTIONS people type (Google suggestions). Pick the 4 to 8 that this product is relevant to; you may tidy their wording into a proper question:',
       questions.map((q) => `- ${q}`).join('\n') || '- (none found: write the questions a buyer of this kind of product would ask)',
       '',
@@ -142,17 +143,18 @@ export function pageHtml(p, page) {
 }
 
 /** Writes (or rewrites) the page for one product. It waits for approval. */
-export async function writeProductPage(productId, { fetchImpl } = {}) {
+export async function writeProductPage(productId, { fetchImpl, focus = '' } = {}) {
   const p = await Product.findById(productId);
   if (!p) return null;
   p.page.status = 'writing';
   p.page.error = '';
   await p.save();
   try {
-    const questions = await searchQuestions(p, { fetchImpl });
+    const found = await searchQuestions(p, { fetchImpl });
+    const questions = focus ? [focus, ...found.filter((q) => q.toLowerCase() !== focus.toLowerCase())] : found;
     const s = await SiteSettings.getSingleton();
     const chain = (await providerChain(s.ai, 'writer')).chain;
-    const { result } = await callWithFailover(chain, pagePrompt(p, questions), pageSchema);
+    const { result } = await callWithFailover(chain, pagePrompt(p, questions, focus), pageSchema);
     const page = result.json;
     p.page = {
       ...p.page.toObject?.(),
@@ -250,6 +252,11 @@ export async function startDailyPost({ now = new Date(), fetchImpl } = {}) {
 }
 
 /** Every minute: sync each hour, write a few waiting pages, and the daily post at its time. */
+let lastFollow = 0;
+export const _resetFollow = () => {
+  lastFollow = 0;
+};
+
 export async function wiseGuideTick(now = new Date()) {
   const wg = await WiseGuide.getSingleton();
   if (!wg.enabled || !wg.apiKey?.data) return;
@@ -267,9 +274,28 @@ export async function wiseGuideTick(now = new Date()) {
       if (next) await writeProductPage(next._id);
     }
   }
+  const tz = (await SiteSettings.getSingleton()).autopilot?.timezone || 'UTC';
+  const { day, time } = localParts(now, tz);
+  if (wg.trend?.enabled && time >= (wg.trend.time || '10:00') && wg.trend.lastDay !== day) {
+    const claimed = await WiseGuide.updateOne({ key: 'wiseguide', 'trend.lastDay': { $ne: day } }, { $set: { 'trend.lastDay': day } });
+    if (claimed.modifiedCount === 1) {
+      const { startTrendingProblem } = await import('./trending.js');
+      const r = await startTrendingProblem({ now, day }).catch((err) => ({ ok: false, text: err.message }));
+      await WiseGuide.updateOne({ key: 'wiseguide' }, { $set: { 'trend.lastResult': r.text.slice(0, 500) } });
+      if (!r.ok) {
+        const { notifySystem } = await import('../telegram/bot.js');
+        await notifySystem('wiseguide-trend', `Trending problem: ${r.text}`, { icon: '⚠️' }).catch(() => {});
+      }
+    }
+  }
+  // Running imports are checked every 10 minutes.
+  if (wg.trends?.some((t) => ['importing', 'waiting_publish', 'writing'].includes(t.status)) && now - lastFollow >= 10 * 60000) {
+    lastFollow = now.getTime();
+    const { followTrends } = await import('./trending.js');
+    const { notifySystem } = await import('../telegram/bot.js');
+    await followTrends({ now, notify: (text) => notifySystem('wiseguide-trend-draft', text, { icon: '🛒', everyMs: 0 }) });
+  }
   if (wg.dailyPost?.enabled) {
-    const tz = (await SiteSettings.getSingleton()).autopilot?.timezone || 'UTC';
-    const { day, time } = localParts(now, tz);
     if (time >= (wg.dailyPost.time || '17:00') && wg.dailyPost.lastDay !== day) {
       const claimed = await WiseGuide.updateOne({ key: 'wiseguide', 'dailyPost.lastDay': { $ne: day } }, { $set: { 'dailyPost.lastDay': day } });
       if (claimed.modifiedCount === 1) {

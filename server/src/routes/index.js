@@ -160,6 +160,7 @@ a.put('/wiseguide', adminOnly, validateBody(wg.settingsSchema), wg.updateWiseGui
 a.post('/wiseguide/test', adminOnly, wg.testWiseGuide);
 a.post('/wiseguide/sync', adminOnly, wg.syncWiseGuide);
 a.post('/wiseguide/daily-post', staff, aiJobLimiter, wg.dailyPostNow);
+a.post('/wiseguide/trend', adminOnly, aiJobLimiter, wg.trendNow);
 a.get('/wiseguide/products/:id', staff, id, wg.previewPage);
 a.post('/wiseguide/products/:id/write', staff, id, wg.writePage);
 a.post('/wiseguide/products/:id/decide', staff, id, validateBody(wg.decideSchema), wg.decidePage);
