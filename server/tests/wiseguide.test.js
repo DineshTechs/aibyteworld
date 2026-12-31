@@ -247,6 +247,7 @@ test('daily post: a real search question about a problem, featuring the product,
   assert.match(boxed, /<p>A <a [^>]*title="See it on WiseGuide"[^>]*>CleanAir<\/a> purifier helps\.<\/p>/);
   assert.ok(boxed.indexOf(`title="${box.MARKS.top}"`) < boxed.indexOf('<h2>Why'));
   // Posts with the earlier markers get readable titles.
+  assert.doesNotMatch(box.withProductLinks('<p>x</p><p>Looking? <a href="https://wiseguide.shop/product/a" title="wg-middle">b</a>.</p><p><a href="https://wiseguide.shop/product/a" title="data-wg-box">c</a></p>', { title: 'Zz', wgUrl: 'https://wiseguide.shop/product/a' }), /<\/a>\./);
   assert.match(box.withProductLinks('<p>x</p><p><a href="https://wiseguide.shop/product/a" title="data-wg-box">b</a></p>', { title: 'Zz', wgUrl: 'https://wiseguide.shop/product/a' }), /title="See prices and details on WiseGuide"/);
   assert.equal(await box.addProductBox(job._id), false);
 

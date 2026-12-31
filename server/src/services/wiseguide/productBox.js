@@ -43,7 +43,8 @@ export function productBoxHtml(p) {
 }
 
 const topNote = (p) => `<p><strong>Quick pick:</strong> ${link(p, MARKS.top, esc(p.title))} is one product that can help with this. See its price and details on WiseGuide.</p>`;
-const middleLine = (p) => `<p>Looking for a ready option? ${link(p, MARKS.middle, `Check ${esc(p.title)} on WiseGuide`)}.</p>`;
+const shortName = (p) => p.title.split(/\s+/).slice(0, 3).join(' ');
+const middleLine = (p) => `<p>Looking for a ready option? ${link(p, MARKS.middle, `See ${esc(shortName(p))} on WiseGuide`)}</p>`;
 
 /** Names the product could be mentioned by in the text, longest first. */
 function names(p) {
@@ -84,6 +85,8 @@ export function withProductLinks(content, p) {
   let html = original;
   if (!p?.wgUrl) return html;
   for (const [old, mark] of Object.entries(OLD)) html = html.split(`title="${old}"`).join(`title="${mark}"`);
+  // Earlier posts had a full stop after the middle button.
+  html = html.replace(new RegExp(`(title="${MARKS.middle}"[^>]*>[^<]*</a>)\\.`), '$1');
   if (!has(html, MARKS.box)) {
     const box = productBoxHtml(p);
     const at = html.search(/<h2[^>]*>\s*(sources|references|frequently asked|faq)/i);
