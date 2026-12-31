@@ -222,7 +222,7 @@ export function dailyInstructions(p) {
     `Write a practical problem-solving post that answers the question in the topic for readers in India.`,
     `Explain the problem, its causes and several real ways to solve it, from the research.`,
     `Then present this product as one option that can help, using only these WiseGuide facts (no invented prices, ratings or test results): ${facts(p).slice(0, 2200)}`,
-    `Be honest about who it suits and who should pick something else.`,
+    `Name the product in a section of its own. Be honest about who it suits and who should pick something else.`,
     `Link to its page once, with the text "${p.title} on WiseGuide": ${p.wgUrl}`,
   ].join(' ');
 }
@@ -260,11 +260,17 @@ export async function startDailyPost({ now = new Date(), fetchImpl } = {}) {
 
 /** Every minute: sync each hour, write a few waiting pages, and the daily post at its time. */
 let lastFollow = 0;
+let lastBoxes = 0;
 export const _resetFollow = () => {
   lastFollow = 0;
 };
 
 export async function wiseGuideTick(now = new Date()) {
+  if (now - lastBoxes >= 3600000) {
+    lastBoxes = now.getTime();
+    const { addMissingBoxes } = await import('./productBox.js');
+    await addMissingBoxes(now).catch(() => 0);
+  }
   await Product.updateMany({ 'page.status': 'writing', 'page.startedAt': { $lt: new Date(now.getTime() - 15 * 60000) } }, { $set: { 'page.status': 'failed', 'page.stage': '', 'page.error': 'Writing stopped (the server restarted or the AI did not answer). Click "Write again".' } });
   const wg = await WiseGuide.getSingleton();
   if (!wg.enabled || !wg.apiKey?.data) return;

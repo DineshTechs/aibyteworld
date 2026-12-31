@@ -1,3 +1,4 @@
+import { addProductBox } from '../services/wiseguide/productBox.js';
 import { logger } from '../config/logger.js';
 import { Article, Category, ResearchJob, User } from '../models/index.js';
 import { logActivity } from '../services/activityService.js';
@@ -40,6 +41,8 @@ export async function runJob(job) {
   await announceStart(job);
   try {
     await runPipeline(job._id);
+    // A post that features a WiseGuide product always gets its product box and link.
+    await addProductBox(job._id).catch((err) => logger.warn({ err: err.message }, 'WiseGuide product box could not be added'));
     let gate = null;
     if (job.autopilot?.enabled) {
       try {

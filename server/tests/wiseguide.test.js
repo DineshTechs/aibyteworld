@@ -29,6 +29,7 @@ const { AIProvider, Article, Product, ResearchJob, SiteSettings, User, WiseGuide
 const { fromApi, syncProducts } = await import('../src/services/wiseguide/client.js');
 const pages = await import('../src/services/wiseguide/problemPages.js');
 const trending = await import('../src/services/wiseguide/trending.js');
+const box = await import('../src/services/wiseguide/productBox.js');
 const { renderHead, buildSitemap } = await import('../src/services/seoService.js');
 const { renderBody } = await import('../src/services/ssrBody.js');
 const { clientRouter } = await import('../src/routes/seo.js');
@@ -232,6 +233,16 @@ test('daily post: a real search question about a problem, featuring the product,
   assert.match(job.input.instructions, /https:\/\/wiseguide\.shop\/product\/air-purifier-p1/);
   assert.match(job.input.instructions, /no invented prices/);
   assert.ok((await Product.findOne({ wgId: 'p1' }).lean()).lastPostAt);
+
+  // The post always gets the product box with the WiseGuide link, once, before its sources.
+  const author = await User.findOne({ role: 'admin' });
+  const post = await Article.create({ title: 'How to reduce dust in bedroom', slug: 'reduce-dust-bedroom', content: '<h2>Why</h2><p>Dust.</p><h2>Sources</h2><ol><li>x</li></ol>', status: 'pending_approval', author: author._id });
+  await ResearchJob.updateOne({ _id: job._id }, { $set: { article: post._id } });
+  assert.equal(await box.addProductBox(job._id), true);
+  const boxed = (await Article.findById(post._id).lean()).content;
+  assert.match(boxed, /<a href="https:\/\/wiseguide\.shop\/product\/air-purifier-p1"[^>]*rel="[^"]*sponsored[^"]*"[^>]*>/);
+  assert.ok(boxed.indexOf('wiseguide.shop') < boxed.indexOf('<h2>Sources'));
+  assert.equal(await box.addProductBox(job._id), false);
 
   // The scheduler starts it once a day at the chosen time.
   await request(app).put('/api/admin/wiseguide').set(as('admin')).send(settings({ dailyPost: { enabled: true, time: '00:00' } })).expect(200);
