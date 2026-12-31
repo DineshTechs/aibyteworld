@@ -21,9 +21,9 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const QUESTION_START = /^(how|why|what|which|can|is|are|does|do|should|best|when|where|will)\b/i;
 
 // ---------- Search questions ----------
-/** Google's search suggestions for one phrase (India, English). [] when unreachable. */
+/** Google's search suggestions for one phrase (English). [] when unreachable. */
 export async function searchSuggestions(phrase, { fetchImpl = fetch } = {}) {
-  const url = `https://suggestqueries.google.com/complete/search?client=firefox&hl=en&gl=in&q=${encodeURIComponent(phrase)}`;
+  const url = `https://suggestqueries.google.com/complete/search?client=firefox&hl=en&q=${encodeURIComponent(phrase)}`;
   try {
     const res = await fetchImpl(url, { signal: AbortSignal.timeout(8000), headers: { Accept: 'application/json' } });
     if (!res.ok) return [];
@@ -97,7 +97,7 @@ export const pageSchema = z.object({
 export function pagePrompt(p, questions, focus = '') {
   return {
     system: [
-      'You write helpful, honest product pages for Indian shoppers about the problems a product solves.',
+      'You write helpful, honest product pages for shoppers about the problems a product solves.',
       'Use ONLY the product facts given. Never invent prices, discounts, ratings, reviews, test results, awards, sales figures or specifications.',
       'If a fact is not given, say it is not listed. If the product does not suit a question, say so plainly and say what to look for instead.',
       'Write in plain, friendly English, short sentences, second person. No hype words (revolutionary, game-changer, ultimate).',
@@ -220,7 +220,7 @@ export async function pickDailyTopic({ fetchImpl } = {}) {
 
 export function dailyInstructions(p) {
   return [
-    `Write a practical problem-solving post that answers the question in the topic for readers in India.`,
+    `Write a practical problem-solving post that answers the question in the topic. It is for readers anywhere: do not aim it at a country.`,
     `Explain the problem, its causes and several real ways to solve it, from the research.`,
     `Then present this product as one option that can help, using only these WiseGuide facts (no invented prices, ratings or test results): ${facts(p).slice(0, 2200)}`,
     `Name the product in a section of its own. Be honest about who it suits and who should pick something else.`,
@@ -245,7 +245,6 @@ export async function startDailyPost({ now = new Date(), fetchImpl } = {}) {
         topic: pick.question.replace(/^./, (c) => c.toUpperCase()),
         primaryKeyword: pick.question,
         secondaryKeywords: pick.others,
-        country: 'India',
         instructions: dailyInstructions(pick.product),
       },
       { user: runAs },

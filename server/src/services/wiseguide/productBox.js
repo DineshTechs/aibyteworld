@@ -1,6 +1,7 @@
 import { logger } from '../../config/logger.js';
 import { Article, Product, ResearchJob } from '../../models/index.js';
 import { sanitizeArticleHtml } from '../../utils/content.js';
+import { headingsWithoutCountry, withoutCountry } from '../../utils/seoText.js';
 
 // The daily problem-solving post features one WiseGuide product. Writers
 // don't always follow "link to it", so the server adds the WiseGuide links
@@ -124,7 +125,23 @@ export async function addProductBox(jobId) {
   if (!p?.wgUrl) return false;
   const a = await Article.findById(job.article);
   if (!a) return false;
-  const next = withProductLinks(a.content, p);
+  let next = withProductLinks(a.content, p);
+  // Earlier product posts were aimed at a country; posts are not country based.
+  const country = job.input?.country;
+  if (country) {
+    next = headingsWithoutCountry(next, country);
+    const t = withoutCountry(a.title, country);
+    const st = a.seo?.title ? withoutCountry(a.seo.title, country) : a.seo?.title;
+    const og = a.seo?.ogTitle ? withoutCountry(a.seo.ogTitle, country) : a.seo?.ogTitle;
+    if (t !== a.title || st !== a.seo?.title || og !== a.seo?.ogTitle) {
+      a.title = t;
+      if (a.seo) Object.assign(a.seo, { title: st, ogTitle: og });
+      a.markModified('seo');
+      a.content = next;
+      await a.save();
+      return true;
+    }
+  }
   if (next === a.content) return false;
   a.content = next;
   await a.save();
